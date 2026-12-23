@@ -127,10 +127,10 @@ function FolderView({ n }: { n: N }) {
           </DropdownMenuContent>
         </DropdownMenu>
       </>}><Crumbs n={n} /></TopBar>
-      <div className="mx-auto max-w-5xl px-6 pb-24 pt-12 md:px-8">
+      <div className="mx-auto max-w-5xl px-4 pb-24 pt-8 sm:px-6 md:px-8 md:pt-12">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0 flex-1">
-            <Inline value={n.name} disabled={!ed} onSave={(name) => name.trim() && ws.patch(n.id, { name })} className="font-display text-[44px] font-medium leading-[52px] tracking-tight md:text-[44px]" placeholder="Folder name" selectIfDefault />
+            <Inline value={n.name} disabled={!ed} onSave={(name) => name.trim() && ws.patch(n.id, { name })} className="font-display font-medium tracking-tight text-[32px] leading-10 md:text-[44px] md:leading-[52px]" placeholder="Folder name" selectIfDefault />
         <Inline multiline value={n.description} disabled={!ed} onSave={(description) => ws.patch(n.id, { description })} className="mt-2 text-base leading-6 text-muted-foreground md:text-base" placeholder={ed ? "Add a description" : ""} />
           </div>
           {ed && <div className="flex gap-2"><Button variant="outline" onClick={() => ws.create("folder", n.id)}><FolderPlus size={16} />New folder</Button><Button onClick={() => ws.create("doc", n.id)}><FilePlus size={16} />New file</Button></div>}
@@ -269,8 +269,8 @@ function DocView({ n }: { n: N }) {
         </DropdownMenu>
       </>}><Crumbs n={n} /></TopBar>
       {h ? <DocToolbar editor={h.editor} editable={ed} onExport={exportAs} /> : <div className="h-11 border-b" />}
-      <div className="mx-auto max-w-[900px] px-6 pb-40 pt-8 md:px-8">
-        <Inline value={n.name} disabled={!ed} onSave={(name) => name.trim() && ws.patch(n.id, { name })} className="font-display text-[44px] font-medium leading-[52px] tracking-tight text-foreground md:text-[44px]" placeholder="Untitled" selectIfDefault />
+      <div className="mx-auto max-w-[900px] px-4 pb-40 pt-6 sm:px-6 md:px-8 md:pt-8">
+        <Inline value={n.name} disabled={!ed} onSave={(name) => name.trim() && ws.patch(n.id, { name })} className="font-display font-medium tracking-tight text-foreground text-[32px] leading-10 md:text-[44px] md:leading-[52px]" placeholder="Untitled" selectIfDefault />
         {outline.length > 0 && (
           <nav aria-label="Outline" className="mt-4 space-y-1 border-l-2 border-brand/40 pl-4">
             {outline.map((o) => <button key={o.id} onClick={() => document.querySelector(`[data-id="${o.id}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" })} className={cn("block max-w-full truncate text-left text-sm text-muted-foreground transition-colors hover:text-brand", o.level === 2 && "pl-4", o.level === 3 && "pl-8")}>{o.text}</button>)}
@@ -294,9 +294,9 @@ export function HomeView() {
   return (
     <motion.div {...fade}>
       <TopBar />
-      <div className="mx-auto max-w-[620px] px-6 pb-24 pt-16 md:px-0">
-        <div className="flex items-center justify-between gap-4">
-          <h1 className="text-[44px] font-medium leading-[52px] tracking-tight">{hello}</h1>
+      <div className="mx-auto max-w-[620px] px-4 pb-24 pt-8 sm:px-6 md:px-0 md:pt-16">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <h1 className="font-medium tracking-tight text-[32px] leading-10 md:text-[44px] md:leading-[52px]">{hello}</h1>
           <div className="flex shrink-0 gap-2"><Button variant="outline" onClick={() => ws.create("folder", null)}><FolderPlus size={16} />New folder</Button><Button onClick={() => ws.create("doc", null)}><FilePlus size={16} />New file</Button></div>
         </div>
         {!ws.ready && <div className="mt-10 space-y-3"><Skeleton className="h-4 w-20" /><Skeleton className="h-16 w-full" /><Skeleton className="h-16 w-full" /><Skeleton className="h-16 w-full" /></div>}

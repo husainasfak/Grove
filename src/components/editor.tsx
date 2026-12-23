@@ -10,6 +10,7 @@ import { FileText } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import * as Y from "yjs";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useWs } from "./shell";
 import { useTheme } from "next-themes";
 import { colorOf } from "./ui";
@@ -39,13 +40,21 @@ export type Handle = { editor: ReturnType<typeof useCreateBlockNote>; provider: 
 
 export default function Editor({ docId, user, readOnly, onReady }: { docId: string; user: { id: string; name: string; email: string; image?: string | null }; readOnly: boolean; onReady: (h: Handle | null) => void }) {
   const [ctx, setCtx] = useState<{ ydoc: Y.Doc; provider: HocuspocusProvider } | null>(null);
+  const [synced, setSynced] = useState(false);
   useEffect(() => {
     const ydoc = new Y.Doc();
     const provider = new HocuspocusProvider({ url: process.env.NEXT_PUBLIC_COLLAB_URL || `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/collab`, name: docId, document: ydoc, token: "cookie" });
     setCtx({ ydoc, provider });
-    return () => { setCtx(null); onReady(null); provider.destroy(); ydoc.destroy(); };
+    provider.on("synced", () => setSynced(true));
+    const t = setTimeout(() => setSynced(true), 8000); // don't hide the editor forever if the server is unreachable
+    return () => { clearTimeout(t); setSynced(false); setCtx(null); onReady(null); provider.destroy(); ydoc.destroy(); };
   }, [docId]); // eslint-disable-line
-  return ctx ? <Inner {...ctx} docId={docId} user={user} readOnly={readOnly} onReady={onReady} /> : null;
+  return (
+    <>
+      {!synced && <div className="space-y-3 pt-2"><Skeleton className="h-4 w-3/4" /><Skeleton className="h-4 w-full" /><Skeleton className="h-4 w-2/3" /><Skeleton className="h-4 w-5/6" /></div>}
+      {ctx && <div className={synced ? undefined : "hidden"}><Inner {...ctx} docId={docId} user={user} readOnly={readOnly} onReady={onReady} /></div>}
+    </>
+  );
 }
 
 /**
