@@ -16,7 +16,7 @@ type Ed = Handle["editor"] & Record<string, any>;
 
 const SIZES = [["0.75em", "0.75x"], ["1em", "1x"], ["1.25em", "1.25x"], ["1.5em", "1.5x"], ["2em", "2x"], ["2.5em", "2.5x"], ["3em", "3x"], ["4em", "4x"]];
 // BlockNote's color names -> swatch (dark theme values)
-const COLORS: [string, string][] = [["default", "#f1f1ee"], ["gray", "#9b9a97"], ["brown", "#a27763"], ["red", "#e5605a"], ["orange", "#e8913a"], ["yellow", "#e0b84a"], ["green", "#c6e68a"], ["blue", "#5b9bd5"], ["purple", "#b8a4f5"], ["pink", "#e07bb0"]];
+const COLORS: [string, string][] = [["default", "var(--foreground)"], ["gray", "#9b9a97"], ["brown", "#a27763"], ["red", "#e5605a"], ["orange", "#e8913a"], ["yellow", "#e0b84a"], ["green", "#c6e68a"], ["blue", "#5b9bd5"], ["purple", "#b8a4f5"], ["pink", "#e07bb0"]];
 const BLOCKS: [string, string, any?][] = [["paragraph", "Normal text"], ["heading:1", "Heading 1"], ["heading:2", "Heading 2"], ["heading:3", "Heading 3"], ["bulletListItem", "Bulleted list"], ["numberedListItem", "Numbered list"], ["checkListItem", "Checklist"], ["quote", "Quote"], ["codeBlock", "Code"]];
 
 function Swatches({ kind, ed, active }: { kind: "textColor" | "backgroundColor"; ed: Ed; active?: string }) {

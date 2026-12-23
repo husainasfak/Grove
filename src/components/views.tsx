@@ -9,6 +9,7 @@ import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbP
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
@@ -30,7 +31,7 @@ export function Node() {
   useEffect(() => { setWaited(false); const t = setTimeout(() => setWaited(true), 1500); return () => clearTimeout(t); }, [id]);
   if (!n) return waited && ws.ready ? (
     <><TopBar /><div className="px-6 pt-24 text-center"><h1 className="text-2xl">Not found</h1><p className="mt-2 text-muted-foreground">This item doesn&apos;t exist or you don&apos;t have access.</p><Button asChild variant="outline" className="mt-6"><Link href="/app">Go home</Link></Button></div></>
-  ) : null;
+  ) : <><TopBar /><div className="mx-auto max-w-[900px] space-y-4 px-6 pt-16 md:px-8"><Skeleton className="h-11 w-1/2" /><Skeleton className="h-4 w-1/4" /><Skeleton className="mt-8 h-4 w-full" /><Skeleton className="h-4 w-5/6" /><Skeleton className="h-4 w-2/3" /></div></>;
   return n.type === "folder" ? <FolderView key={n.id} n={n} /> : <DocView key={n.id} n={n} />;
 }
 
@@ -175,11 +176,41 @@ function Backlinks({ id }: { id: string }) {
   );
 }
 
+type Peer = { id: number; name: string; color: string; uid?: string; email?: string; image?: string };
+
+/** Avatars of everyone in this note (you first). Click one → who they are, and jump to where their cursor is. */
+function Presence({ me, peers }: { me: { id: string; name: string; email: string; image?: string | null }; peers: Peer[] }) {
+  const others = [...new Map(peers.map((p) => [p.uid ?? p.name, p])).values()].filter((p) => p.uid !== me.id);
+  const people = [{ uid: me.id, name: me.name, email: me.email, image: me.image, self: true }, ...others.map((p) => ({ uid: p.uid ?? p.name, name: p.name, email: p.email, image: p.image, self: false }))];
+  const jump = (name: string) => {
+    const el = [...document.querySelectorAll(".ProseMirror-yjs-cursor")].find((e) => e.textContent?.trim() === name);
+    el ? el.scrollIntoView({ behavior: "smooth", block: "center" }) : toast(`${name} hasn't placed a cursor yet`);
+  };
+  return (
+    <div className="mr-1 flex -space-x-1.5">
+      {people.slice(0, 4).map((p) => (
+        <Popover key={p.uid}>
+          <PopoverTrigger asChild><button aria-label={p.name} className="rounded-full transition-transform hover:z-10 hover:scale-110"><UserAvatar name={p.name} id={p.uid} image={p.image} size={26} /></button></PopoverTrigger>
+          <PopoverContent align="end" className="w-64 space-y-3 p-3">
+            <div className="flex items-center gap-3">
+              <UserAvatar name={p.name} id={p.uid} image={p.image} size={40} className="ring-0" />
+              <div className="min-w-0"><p className="truncate text-sm font-medium">{p.name}{p.self && " (you)"}</p>{p.email && <p className="truncate text-xs text-muted-foreground">{p.email}</p>}</div>
+            </div>
+            <p className="flex items-center gap-2 text-xs text-muted-foreground"><span className="size-1.5 rounded-full bg-brand" />Online · in this note</p>
+            {!p.self && <Button size="sm" variant="outline" className="w-full" onClick={() => jump(p.name)}>Go to their cursor</Button>}
+          </PopoverContent>
+        </Popover>
+      ))}
+      {people.length > 4 && <span className="grid size-[26px] place-items-center rounded-full bg-accent text-xs ring-2 ring-background">+{people.length - 4}</span>}
+    </div>
+  );
+}
+
 function DocView({ n }: { n: N }) {
   const ws = useWs();
   const ed = canEdit(n);
   const [h, setH] = useState<Handle | null>(null);
-  const [peers, setPeers] = useState<{ id: number; name: string; color: string }[]>([]);
+  const [peers, setPeers] = useState<Peer[]>([]);
   const [status, setStatus] = useState("connecting");
   const [outline, setOutline] = useState<OItem[]>([]);
   useEffect(() => {
@@ -192,7 +223,7 @@ function DocView({ n }: { n: N }) {
   useEffect(() => {
     if (!h) return;
     const { awareness } = h.provider;
-    const sync = () => setPeers([...awareness!.getStates()].filter(([id, s]) => id !== awareness!.clientID && s.user).map(([id, s]) => ({ id, ...(s.user as { name: string; color: string }) })));
+    const sync = () => setPeers([...awareness!.getStates()].filter(([id, s]) => id !== awareness!.clientID && s.user).map(([id, s]) => ({ id, ...(s.user as Omit<Peer, "id">) })));
     const st = ({ status }: { status: string }) => setStatus(status);
     awareness!.on("change", sync); h.provider.on("status", st); sync();
     return () => { awareness!.off("change", sync); h.provider.off("status", st); };
@@ -228,7 +259,7 @@ function DocView({ n }: { n: N }) {
   return (
     <motion.div {...fade}>
       <TopBar right={<>
-        {peers.length > 0 && <div className="mr-1 flex -space-x-1.5">{peers.slice(0, 3).map((p) => <UserAvatar key={p.id} name={p.name} id={p.name} size={24} />)}{peers.length > 3 && <span className="grid size-6 place-items-center rounded-full bg-accent text-xs ring-2 ring-background">+{peers.length - 3}</span>}</div>}
+        <Presence me={ws.user} peers={peers} />
         <ShareBtn n={n} />
         <DropdownMenu>
           <DropdownMenuTrigger asChild><IconBtn label="More"><MoreHorizontal size={16} /></IconBtn></DropdownMenuTrigger>
@@ -239,7 +270,7 @@ function DocView({ n }: { n: N }) {
       </>}><Crumbs n={n} /></TopBar>
       {h ? <DocToolbar editor={h.editor} editable={ed} onExport={exportAs} /> : <div className="h-11 border-b" />}
       <div className="mx-auto max-w-[900px] px-6 pb-40 pt-8 md:px-8">
-        <Inline value={n.name} disabled={!ed} onSave={(name) => name.trim() && ws.patch(n.id, { name })} className="font-display text-[44px] font-medium leading-[52px] tracking-tight text-white md:text-[44px]" placeholder="Untitled" selectIfDefault />
+        <Inline value={n.name} disabled={!ed} onSave={(name) => name.trim() && ws.patch(n.id, { name })} className="font-display text-[44px] font-medium leading-[52px] tracking-tight text-foreground md:text-[44px]" placeholder="Untitled" selectIfDefault />
         {outline.length > 0 && (
           <nav aria-label="Outline" className="mt-4 space-y-1 border-l-2 border-brand/40 pl-4">
             {outline.map((o) => <button key={o.id} onClick={() => document.querySelector(`[data-id="${o.id}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" })} className={cn("block max-w-full truncate text-left text-sm text-muted-foreground transition-colors hover:text-brand", o.level === 2 && "pl-4", o.level === 3 && "pl-8")}>{o.text}</button>)}
@@ -268,6 +299,7 @@ export function HomeView() {
           <h1 className="text-[44px] font-medium leading-[52px] tracking-tight">{hello}</h1>
           <div className="flex shrink-0 gap-2"><Button variant="outline" onClick={() => ws.create("folder", null)}><FolderPlus size={16} />New folder</Button><Button onClick={() => ws.create("doc", null)}><FilePlus size={16} />New file</Button></div>
         </div>
+        {!ws.ready && <div className="mt-10 space-y-3"><Skeleton className="h-4 w-20" /><Skeleton className="h-16 w-full" /><Skeleton className="h-16 w-full" /><Skeleton className="h-16 w-full" /></div>}
         {([["Recent", recent], ["Starred", starred], ["Shared with me", sharedWithMe]] as const).map(([t, list]) => list.length > 0 && (
           <section key={t} className="mt-10"><h2 className="mb-2 text-sm font-normal text-muted-foreground">{t}</h2>
             <ul className="divide-y border-y">

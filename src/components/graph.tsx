@@ -2,6 +2,7 @@
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { forceCenter, forceCollide, forceLink, forceManyBody, forceSimulation, type Simulation, type SimulationLinkDatum, type SimulationNodeDatum } from "d3-force";
 import { useRouter } from "next/navigation";
+import { useTheme } from "next-themes";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Minus, Plus, Scan } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -11,12 +12,18 @@ import { colorOf } from "./ui";
 
 type GN = SimulationNodeDatum & { id: string; name: string; folder: boolean; deg: number; color: string };
 type GL = SimulationLinkDatum<GN> & { kind: "link" | "tree" };
-const PRIMARY = "#c6e68a", DIM = "#5a5b61", TEXT = "#f1f1ee", BG = "#0c0d10";
+const PAL = {
+  dark: { primary: "#c6e68a", dim: "#5a5b61", text: "#f1f1ee", bg: "#0c0d10", link: "rgba(198,230,138,.55)", tree: "rgba(255,255,255,.1)" },
+  light: { primary: "#4f7a12", dim: "#a3a597", text: "#1a1d12", bg: "#e8e6de", link: "rgba(79,122,18,.6)", tree: "rgba(26,29,18,.14)" },
+};
 const rad = (n: GN) => (n.folder ? 6 : 5) + Math.min(n.deg, 8) * 1.2;
 
 export function GraphView() {
   const ws = useWs();
   const router = useRouter();
+  const { resolvedTheme } = useTheme();
+  const pal = PAL[resolvedTheme === "light" ? "light" : "dark"];
+  const palRef = useRef(pal);
   const [tree, setTree] = useState(true);
   const [hover, setHover] = useState<string | null>(null);
   const [sel, setSel] = useState<string | null>(null);
@@ -37,6 +44,7 @@ export function GraphView() {
   const draw = () => {
     const c = cv.current, s = st.current;
     if (!c) return;
+    const { primary: PRIMARY, dim: DIM, text: TEXT, bg: BG, link, tree: treeC } = palRef.current;
     const ctx = c.getContext("2d")!, dpr = devicePixelRatio || 1;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, s.size[0], s.size[1]);
@@ -46,7 +54,7 @@ export function GraphView() {
     for (const l of s.links) {
       const a = l.source as GN, b = l.target as GN, hot = s.hover && (a.id === s.hover || b.id === s.hover);
       ctx.beginPath(); ctx.moveTo(a.x!, a.y!); ctx.lineTo(b.x!, b.y!);
-      ctx.strokeStyle = hot ? PRIMARY : l.kind === "link" ? "rgba(198,230,138,.55)" : "rgba(255,255,255,.1)";
+      ctx.strokeStyle = hot ? PRIMARY : l.kind === "link" ? link : treeC;
       ctx.globalAlpha = s.hover && !hot ? 0.25 : 1; ctx.lineWidth = (l.kind === "link" ? 1.4 : 1) / s.k; ctx.stroke();
     }
     for (const n of s.nodes) {
@@ -70,7 +78,7 @@ export function GraphView() {
     const deg = new Map<string, number>();
     data.edges.forEach(([a, b, k]) => { if (k === "link") { deg.set(a, (deg.get(a) ?? 0) + 1); deg.set(b, (deg.get(b) ?? 0) + 1); } });
     s.nodes.forEach((n) => prev.current.set(n.id, [n.x!, n.y!]));
-    s.nodes = data.nodes.map((n) => { const p = prev.current.get(n.id); return { id: n.id, name: n.name, folder: n.type === "folder", deg: deg.get(n.id) ?? 0, color: n.type === "folder" ? "#3a3b41" : colorOf(n.parentId ?? n.id), x: p?.[0], y: p?.[1] }; });
+    s.nodes = data.nodes.map((n) => { const p = prev.current.get(n.id); return { id: n.id, name: n.name, folder: n.type === "folder", deg: deg.get(n.id) ?? 0, color: n.type === "folder" ? "#8a8c80" : colorOf(n.parentId ?? n.id), x: p?.[0], y: p?.[1] }; });
     s.links = data.edges.map(([source, target, kind]) => ({ source, target, kind }));
     s.sim?.stop();
     s.sim = forceSimulation(s.nodes)
@@ -120,6 +128,7 @@ export function GraphView() {
     return () => { c.removeEventListener("pointerdown", down); c.removeEventListener("pointermove", move); c.removeEventListener("pointerup", up); c.removeEventListener("pointercancel", up); c.removeEventListener("wheel", wheel); };
   }, [router]); // eslint-disable-line
 
+  useEffect(() => { palRef.current = pal; draw(); }, [pal]); // eslint-disable-line
   const zoom = (f: number) => { st.current.k = Math.min(4, Math.max(0.2, st.current.k * f)); draw(); };
   const sn = ws.byId(sel ?? "");
   const rel = sn ? [...new Set(ws.links.filter(([a, b]) => a === sn.id || b === sn.id).map(([a, b]) => (a === sn.id ? b : a)))].map((i) => ws.byId(i)).filter(Boolean) as typeof ws.nodes : [];

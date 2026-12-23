@@ -11,6 +11,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import * as Y from "yjs";
 import { useWs } from "./shell";
+import { useTheme } from "next-themes";
 import { colorOf } from "./ui";
 
 function WikiPill({ target, title }: { target: string; title: string }) {
@@ -36,7 +37,7 @@ export const schema = BlockNoteSchema.create({ inlineContentSpecs: { ...defaultI
 
 export type Handle = { editor: ReturnType<typeof useCreateBlockNote>; provider: HocuspocusProvider };
 
-export default function Editor({ docId, user, readOnly, onReady }: { docId: string; user: { id: string; name: string }; readOnly: boolean; onReady: (h: Handle | null) => void }) {
+export default function Editor({ docId, user, readOnly, onReady }: { docId: string; user: { id: string; name: string; email: string; image?: string | null }; readOnly: boolean; onReady: (h: Handle | null) => void }) {
   const [ctx, setCtx] = useState<{ ydoc: Y.Doc; provider: HocuspocusProvider } | null>(null);
   useEffect(() => {
     const ydoc = new Y.Doc();
@@ -80,11 +81,12 @@ function cleanPaste(html: string) {
   return body.innerHTML;
 }
 
-function Inner({ ydoc, provider, docId, user, readOnly, onReady }: { ydoc: Y.Doc; provider: HocuspocusProvider; docId: string; user: { id: string; name: string }; readOnly: boolean; onReady: (h: Handle | null) => void }) {
+function Inner({ ydoc, provider, docId, user, readOnly, onReady }: { ydoc: Y.Doc; provider: HocuspocusProvider; docId: string; user: { id: string; name: string; email: string; image?: string | null }; readOnly: boolean; onReady: (h: Handle | null) => void }) {
   const ws = useWs();
+  const { resolvedTheme } = useTheme();
   const editor = useCreateBlockNote(withCollaboration({
     schema,
-    collaboration: { provider: { awareness: provider.awareness ?? undefined }, fragment: ydoc.getXmlFragment("document-store"), user: { name: user.name, color: colorOf(user.id) } },
+    collaboration: { provider: { awareness: provider.awareness ?? undefined }, fragment: ydoc.getXmlFragment("document-store"), user: { name: user.name, color: colorOf(user.id), id: user.id, email: user.email, image: user.image ?? "" } },
     uploadFile: async (file: File) => {
       const fd = new FormData();
       fd.append("file", file);
@@ -104,7 +106,7 @@ function Inner({ ydoc, provider, docId, user, readOnly, onReady }: { ydoc: Y.Doc
   useEffect(() => { onReady({ editor, provider }); }, [editor, provider]); // eslint-disable-line
 
   return (
-    <BlockNoteView editor={editor} theme="dark" editable={!readOnly} formattingToolbar={false}>
+    <BlockNoteView editor={editor} theme={resolvedTheme === "light" ? "light" : "dark"} editable={!readOnly} formattingToolbar={false}>
       <SuggestionMenuController
         triggerCharacter="["
         minQueryLength={1}

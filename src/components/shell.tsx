@@ -2,7 +2,8 @@
 import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { ChevronRight, FilePlus, FileText, Folder, FolderInput, FolderOpen, FolderPlus, LogOut, MoreHorizontal, Pencil, Plus, Share2, Star, Trash2, Users } from "lucide-react";
+import { ChevronRight, FilePlus, FileText, Folder, FolderInput, FolderOpen, FolderPlus, LogOut, Monitor, MoreHorizontal, Moon, Pencil, Plus, Share2, Star, Sun, Trash2, Users } from "lucide-react";
+import { useTheme } from "next-themes";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
 import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, useSidebar } from "@/components/ui/sidebar";
@@ -73,7 +74,7 @@ export function Shell({ user, children }: { user: U; children: ReactNode }) {
 
   return (
     <C.Provider value={ctx}>
-      <SidebarProvider style={{ "--sidebar-width": "17rem" } as React.CSSProperties}>
+      <SidebarProvider className="h-svh" style={{ "--sidebar-width": "17rem" } as React.CSSProperties}>
         <AppSidebar />
         <SidebarInset className="min-w-0 overflow-hidden">
           <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
@@ -160,11 +161,24 @@ function AppSidebar() {
           <DropdownMenuContent side="top" align="start" className="w-56">
             <div className="px-2 py-1.5 text-xs text-muted-foreground">{user.email}</div>
             <DropdownMenuSeparator />
+            <ThemeToggle />
+            <DropdownMenuSeparator />
             <DropdownMenuItem onClick={async () => { await signOut(); location.href = "/sign-in"; }}><LogOut size={16} className="mr-2" />Sign out</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </SidebarFooter>
     </Sidebar>
+  );
+}
+
+function ThemeToggle() {
+  const { theme = "system", setTheme } = useTheme();
+  return (
+    <div className="flex gap-1 p-1" role="radiogroup" aria-label="Theme">
+      {([["light", Sun, "Light"], ["dark", Moon, "Dark"], ["system", Monitor, "System"]] as const).map(([v, Icon, label]) => (
+        <button key={v} role="radio" aria-checked={theme === v} onClick={() => setTheme(v)} className={cn("flex h-8 flex-1 items-center justify-center gap-1.5 rounded-md text-xs text-muted-foreground transition-colors hover:text-foreground", theme === v && "bg-primary text-primary-foreground hover:text-primary-foreground")}><Icon size={14} />{label}</button>
+      ))}
+    </div>
   );
 }
 
