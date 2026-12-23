@@ -29,8 +29,8 @@ export const useWs = () => useContext(C);
 export const canEdit = (n?: N) => n?.role !== "viewer";
 
 const byRecent = (a: N, b: N) => +new Date(b.updatedAt) - +new Date(a.updatedAt);
-// newest first, files and folders mixed (each only listed inside its own parent)
-const byName = (a: N, b: N) => +new Date(b.createdAt) - +new Date(a.createdAt);
+// oldest first, files and folders mixed (each only listed inside its own parent)
+const byName = (a: N, b: N) => +new Date(a.createdAt) - +new Date(b.createdAt);
 export { byRecent };
 
 export function Shell({ user, children }: { user: U; children: ReactNode }) {
