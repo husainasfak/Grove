@@ -150,6 +150,20 @@ dependencies:
     specifier: ^13.6.33
     version: 13.6.33
 
+optionalDependencies:
+  '@tailwindcss/oxide-linux-x64-gnu':
+    specifier: 4.3.5
+    version: 4.3.5
+  '@tailwindcss/oxide-linux-x64-musl':
+    specifier: 4.3.5
+    version: 4.3.5
+  lightningcss-linux-x64-gnu:
+    specifier: 1.33.0
+    version: 1.33.0
+  lightningcss-linux-x64-musl:
+    specifier: 1.33.0
+    version: 1.33.0
+
 devDependencies:
   '@tailwindcss/turbopack':
     specifier: ^4.3.3
@@ -2630,7 +2644,6 @@ packages:
     engines: {node: '>= 20'}
     cpu: [x64]
     os: [linux]
-    dev: true
     optional: true
 
   /@tailwindcss/oxide-linux-x64-musl@4.3.5:
@@ -2638,7 +2651,6 @@ packages:
     engines: {node: '>= 20'}
     cpu: [x64]
     os: [linux]
-    dev: true
     optional: true
 
   /@tailwindcss/oxide-wasm32-wasi@4.3.5:
@@ -5141,7 +5153,6 @@ packages:
     engines: {node: '>= 12.0.0'}
     cpu: [x64]
     os: [linux]
-    dev: true
     optional: true
 
   /lightningcss-linux-x64-musl@1.33.0:
@@ -5149,7 +5160,6 @@ packages:
     engines: {node: '>= 12.0.0'}
     cpu: [x64]
     os: [linux]
-    dev: true
     optional: true
 
   /lightningcss-win32-arm64-msvc@1.33.0:
