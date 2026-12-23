@@ -8,7 +8,7 @@ export const GET = api(async () => {
   const get = (i: string) => all.get(i);
   const nodes = [...all.values()].map((n) => ({
     id: n._id, type: n.type, name: n.name, description: n.description, parentId: all.has(n.parentId ?? "") ? n.parentId : null,
-    role: roleIn(get, u.id, n), starred: n.starredBy.includes(u.id), shared: n.members.length > 0, updatedAt: n.updatedAt,
+    role: roleIn(get, u.id, n), starred: n.starredBy.includes(u.id), shared: n.members.length > 0, updatedAt: n.updatedAt, createdAt: n.createdAt,
   }));
   const rows = await db().ydocs.find({ _id: { $in: nodes.filter((n) => n.type === "doc").map((n) => n.id) } }, { projection: { links: 1 } }).toArray();
   const links = rows.flatMap((r) => (r.links ?? []).filter((t) => all.has(t)).map((t) => [r._id, t]));

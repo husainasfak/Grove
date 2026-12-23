@@ -14,7 +14,7 @@ import { signOut } from "@/lib/auth-client";
 import { IconBtn, UserAvatar, call, toast } from "./ui";
 import { DeleteDialog, DetailsDialog, MoveDialog, Palette, ShareDialog } from "./dialogs";
 
-export type N = { id: string; type: "folder" | "doc"; name: string; description: string; parentId: string | null; role: "owner" | "editor" | "viewer"; starred: boolean; shared: boolean; updatedAt: string };
+export type N = { id: string; type: "folder" | "doc"; name: string; description: string; parentId: string | null; role: "owner" | "editor" | "viewer"; starred: boolean; shared: boolean; updatedAt: string; createdAt: string };
 export type U = { id: string; name: string; email: string; image?: string | null };
 type Dlg = { kind: "share" | "details" | "delete" | "move"; id: string } | null;
 
@@ -29,7 +29,8 @@ export const useWs = () => useContext(C);
 export const canEdit = (n?: N) => n?.role !== "viewer";
 
 const byRecent = (a: N, b: N) => +new Date(b.updatedAt) - +new Date(a.updatedAt);
-const byName = (a: N, b: N) => (a.type === b.type ? a.name.localeCompare(b.name, undefined, { numeric: true }) : a.type === "folder" ? -1 : 1);
+// newest first, files and folders mixed (each only listed inside its own parent)
+const byName = (a: N, b: N) => +new Date(b.createdAt) - +new Date(a.createdAt);
 export { byRecent };
 
 export function Shell({ user, children }: { user: U; children: ReactNode }) {
