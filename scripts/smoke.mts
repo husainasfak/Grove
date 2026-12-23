@@ -4,7 +4,7 @@ import { HocuspocusProvider } from "@hocuspocus/provider";
 import WebSocket from "ws";
 import * as Y from "yjs";
 
-const B = "http://localhost:3000";
+const B = process.env.BASE || "http://localhost:3000";
 const rnd = Math.random().toString(36).slice(2, 8);
 class Client {
   cookie = "";
@@ -20,7 +20,7 @@ class Client {
 }
 const connect = (c: Client, docId: string, name: string) => {
   const ydoc = new Y.Doc();
-  const provider = new HocuspocusProvider({ url: "ws://localhost:3000/collab", name: docId, document: ydoc, token: "cookie", WebSocketPolyfill: class extends WebSocket { constructor(u: string, p?: string | string[]) { super(u, p, { headers: { cookie: c.cookie } }); } } as never });
+  const provider = new HocuspocusProvider({ url: B.replace("http", "ws") + "/collab", name: docId, document: ydoc, token: "cookie", WebSocketPolyfill: class extends WebSocket { constructor(u: string, p?: string | string[]) { super(u, p, { headers: { cookie: c.cookie } }); } } as never });
   provider.awareness!.setLocalStateField("user", { name });
   return { ydoc, provider, text: ydoc.getText("t") };
 };
@@ -57,6 +57,17 @@ assert.deepEqual(bn.map((n) => n.name).sort(), ["Deep note", "L2", "L3", "L4"]);
 assert.ok(bn.every((n) => n.role === "editor"));
 assert.equal((await b.req(`/api/invites/${token}`, "POST", { accept: true })).status, 404);
 step("invite → join; access inherited by sub-folders; token single-use");
+
+// open invite link: reusable by many, role respected, can be turned off
+const ol = await a.req(`/api/nodes/${ids[2]}/share`, "POST", { link: true, role: "viewer" });
+assert.equal(ol.status, 200); const olTok = ol.data.link.split("/invite/")[1];
+assert.equal((await a.req(`/api/nodes/${ids[2]}/share`)).data.pending.some((p: { token: string }) => p.token === olTok), false);
+const guest1 = new Client(`g1${rnd}@t.dev`, "G1"), guest2 = new Client(`g2${rnd}@t.dev`, "G2"); await new Promise((r) => setTimeout(r, 11000)); await guest1.signup(); await guest2.signup(); // sign-up rate limit
+for (const g of [guest1, guest2]) assert.equal((await g.req(`/api/invites/${olTok}`, "POST", { accept: true })).status, 200);
+assert.equal((await guest2.req(`/api/nodes/${ids[2]}`, "PATCH", { name: "nope" })).status, 403);
+await a.req(`/api/nodes/${ids[2]}/share`, "DELETE", { token: olTok });
+assert.equal((await new Client(`g3${rnd}@t.dev`, "G3").req(`/api/invites/${olTok}`, "POST", { accept: true })).status, 401);
+step("open invite link: reusable, viewer role, turned off");
 
 // viewer via decline-then-accept
 const inv2 = await a.req(`/api/nodes/${doc}/share`, "POST", { email: v.email, role: "viewer" });
