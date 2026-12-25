@@ -73,7 +73,7 @@ export function DocToolbar({ editor, editable, onExport }: { editor: Handle["edi
 
   return (
     <div className="sticky top-12 z-10 border-b bg-background/90 backdrop-blur">
-      <div className="flex h-11 items-center gap-0.5 overflow-x-auto px-3 md:px-4 [scrollbar-width:none]">
+      <div className="flex h-11 items-center gap-0.5 overflow-x-auto px-3 md:px-4 [scrollbar-width:none] [&_button]:shrink-0 pointer-coarse:[&_button]:min-w-9">
         {editable && <>
           <IconBtn label="Undo" {...keep} onClick={() => ed.undo()}><Undo2 size={16} /></IconBtn>
           <IconBtn label="Redo" {...keep} onClick={() => ed.redo()}><Redo2 size={16} /></IconBtn>
@@ -125,7 +125,7 @@ export function DocToolbar({ editor, editable, onExport }: { editor: Handle["edi
           {L("numberedListItem", "Numbered list", <ListOrdered size={16} />)}
           {L("checkListItem", "Checklist", <CheckSquare size={16} />)}
         </>}
-        <div className="ml-auto pl-2">
+        <div className="ml-auto hidden pl-2 sm:block">
           <DropdownMenu>
             <DropdownMenuTrigger asChild><Button variant="outline" size="sm"><Download size={16} /><span className="hidden xl:inline">Download</span></Button></DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-44">

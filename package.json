@@ -40,6 +40,7 @@
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
     "d3-force": "^3.0.1",
+    "fflate": "^0.8.4",
     "jose": "^6.3.1",
     "lucide-react": "^1.95.0",
     "mongodb": "^7.10.1",
@@ -77,9 +78,9 @@
   "pnpm": {
     "onlyBuiltDependencies": [
       "esbuild",
+      "mongodb-memory-server",
       "sharp",
-      "unrs-resolver",
-      "mongodb-memory-server"
+      "unrs-resolver"
     ],
     "supportedArchitectures": {
       "os": [

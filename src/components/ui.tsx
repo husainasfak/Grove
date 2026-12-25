@@ -24,7 +24,7 @@ export function IconBtn({ label, className, children, ...p }: { label: string } 
   return (
     <Tooltip>
       <TooltipTrigger asChild><Button variant="ghost" size="icon" aria-label={label} className={cn("size-8 text-muted-foreground", className)} {...p}>{children}</Button></TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
+      <TooltipContent className="[@media(hover:none)]:hidden">{label}</TooltipContent>
     </Tooltip>
   );
 }

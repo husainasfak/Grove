@@ -1,7 +1,7 @@
 "use client";
 import { useParams, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
-import { Folder, Globe, Link2, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { FileArchive, FileText, FolderUp, Folder, Globe, Link2, X } from "lucide-react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -216,6 +216,13 @@ export function ShareDialog({ id }: { id: string | null }) {
   );
 }
 
+/** Wraps each search word in <mark>. */
+function Hl({ text, q }: { text: string; q: string }) {
+  const words = q.trim().split(/\s+/).filter(Boolean).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  if (!words.length) return <>{text}</>;
+  return <>{text.split(new RegExp(`(${words.join("|")})`, "gi")).map((p, i) => (i % 2 ? <mark key={i} className="rounded-sm bg-yellow-300 px-0.5 text-black">{p}</mark> : p))}</>;
+}
+
 export function Palette({ open, onClose }: { open: boolean; onClose: () => void }) {
   const ws = useWs();
   const router = useRouter();
@@ -237,7 +244,7 @@ export function Palette({ open, onClose }: { open: boolean; onClose: () => void 
   const Item = ({ id, sub }: { id: string; sub: string }) => { const n = ws.byId(id)!; return (
     <CommandItem key={id} value={id} onSelect={() => go(id)} className="gap-3">
       <span className="text-muted-foreground"><NodeIcon n={n} /></span>
-      <span className="min-w-0"><span className="block truncate">{n.name}</span>{sub && <span className="block truncate text-xs text-muted-foreground">{sub}</span>}</span>
+      <span className="min-w-0"><span className="block truncate"><Hl text={n.name} q={q.replace(/^#/, "")} /></span>{sub && <span className="block truncate text-xs text-muted-foreground"><Hl text={sub} q={q} /></span>}</span>
     </CommandItem>); };
   return (
     <CommandDialog open={open} onOpenChange={(o) => !o && onClose()}>
@@ -248,5 +255,68 @@ export function Palette({ open, onClose }: { open: boolean; onClose: () => void 
         {hits.length > 0 && <CommandGroup heading="In notes">{hits.map((h) => <Item key={h.id} id={h.id} sub={h.snippet} />)}</CommandGroup>}
       </CommandList>
     </CommandDialog>
+  );
+}
+
+type Src = "notion" | "evernote" | "markdown";
+const SOURCES: { id: Src; title: string; hint: string; accept: string }[] = [
+  { id: "notion", title: "Notion", hint: "Export from Notion as Markdown & CSV, then choose the .zip", accept: ".zip" },
+  { id: "evernote", title: "Evernote", hint: "Export notes or a notebook as .enex (text only, no attachments)", accept: ".enex" },
+  { id: "markdown", title: "Markdown", hint: "A folder of .md files, single files, or a .zip. Subfolders and images are kept", accept: ".md,.markdown,.txt,.html,.htm,.zip" },
+];
+
+/** Import from Notion / Evernote / Markdown into the top level ("root") or into a folder. */
+export function ImportDialog({ id }: { id: string | null }) {
+  const ws = useWs();
+  const router = useRouter();
+  const [pick, setPick] = useState<Src>("markdown");
+  const [busy, setBusy] = useState<{ done: number; total: number; label: string } | null>(null);
+  const [res, setRes] = useState<{ folders: number; docs: number; images: number; skipped: string[]; failed: string[]; firstId?: string } | null>(null);
+  const files = useRef<HTMLInputElement>(null), dir = useRef<HTMLInputElement>(null);
+  const parent = id && id !== "root" ? id : null;
+  useEffect(() => { if (id) { setRes(null); setBusy(null); } }, [id]);
+  const close = () => !busy && ws.dialog(null);
+  const run = async (list: File[], src: Src) => { // copy the FileList first: clearing the input empties it
+    if (!list.length) return;
+    setRes(null); setBusy({ done: 0, total: 1, label: "Reading files…" });
+    try {
+      const { importFiles } = await import("@/lib/import");
+      const r = await importFiles(src, list, parent, (done, total, label) => setBusy({ done, total, label }));
+      setRes(r); await ws.refresh();
+      if (r.docs) toast.success(`Imported ${r.docs} ${r.docs === 1 ? "note" : "notes"}`);
+    } catch (e) { toast.error((e as Error).message); }
+    setBusy(null);
+  };
+  const cur = SOURCES.find((s) => s.id === pick)!;
+  return (
+    <Dialog open={!!id} onOpenChange={(o) => !o && close()}>
+      <DialogContent className="max-w-[calc(100%-2rem)] sm:max-w-lg">
+        <DialogHeader><DialogTitle>Import notes</DialogTitle><DialogDescription>Into {parent ? <b className="font-medium text-foreground">{ws.byId(parent)?.name}</b> : "the top level of your workspace"}. Files are read in your browser.</DialogDescription></DialogHeader>
+        <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Import from">
+          {SOURCES.map((s) => <button key={s.id} role="radio" aria-checked={pick === s.id} disabled={!!busy} onClick={() => setPick(s.id)} className={cn("rounded-lg border px-3 py-2 text-sm transition-colors", pick === s.id ? "border-brand bg-brand/10 text-foreground" : "text-muted-foreground hover:text-foreground")}>{s.title}</button>)}
+        </div>
+        <p className="text-sm text-muted-foreground">{cur.hint}</p>
+        <input ref={files} type="file" hidden multiple accept={cur.accept} onChange={(e) => { run([...(e.target.files ?? [])], pick); e.target.value = ""; }} />
+        <input ref={dir} type="file" hidden multiple {...({ webkitdirectory: "" } as object)} onChange={(e) => { run([...(e.target.files ?? [])], pick); e.target.value = ""; }} />
+        <div className="flex flex-wrap gap-2">
+          <Button disabled={!!busy} onClick={() => files.current?.click()}>{pick === "markdown" ? <FileText size={16} /> : <FileArchive size={16} />}Choose {pick === "markdown" ? "files" : "file"}</Button>
+          {pick === "markdown" && <Button variant="outline" disabled={!!busy} onClick={() => dir.current?.click()}><FolderUp size={16} />Choose folder</Button>}
+        </div>
+        {busy && (
+          <div className="space-y-1.5" aria-live="polite">
+            <div className="h-1.5 overflow-hidden rounded-full bg-accent"><div className="h-full bg-brand transition-all" style={{ width: `${Math.round((busy.done / busy.total) * 100)}%` }} /></div>
+            <p className="truncate text-xs text-muted-foreground">{busy.done}/{busy.total} · {busy.label}</p>
+          </div>
+        )}
+        {res && (
+          <div className="space-y-2 rounded-xl border p-3 text-sm">
+            <p>Imported <b>{res.docs}</b> {res.docs === 1 ? "note" : "notes"}{res.folders > 0 && <>, {res.folders} {res.folders === 1 ? "folder" : "folders"}</>}{res.images > 0 && <>, {res.images} {res.images === 1 ? "image" : "images"}</>}.</p>
+            {res.failed.length > 0 && <details className="text-destructive"><summary>{res.failed.length} failed</summary><ul className="mt-1 max-h-24 overflow-auto text-xs">{res.failed.map((f) => <li key={f}>{f}</li>)}</ul></details>}
+            {res.skipped.length > 0 && <details className="text-muted-foreground"><summary>{res.skipped.length} skipped (not notes)</summary><ul className="mt-1 max-h-24 overflow-auto text-xs">{res.skipped.slice(0, 50).map((f) => <li key={f}>{f}</li>)}</ul></details>}
+            {res.firstId && <Button size="sm" variant="outline" onClick={() => { ws.dialog(null); router.push(`/app/${parent ?? res.firstId}`); }}>Open</Button>}
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }

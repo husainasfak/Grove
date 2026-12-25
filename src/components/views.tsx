@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Fragment, useEffect, useRef, useState } from "react";
-import { FilePlus, FolderPlus, History, Link2, MoreHorizontal, Share2, SmilePlus, Star, Trash2, Undo2, Users, X } from "lucide-react";
+import { Download, FilePlus, FolderPlus, History, Upload, Link2, MoreHorizontal, Share2, SmilePlus, Star, Trash2, Undo2, Users, X } from "lucide-react";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -72,12 +72,17 @@ function Inline({ value, onSave, className, placeholder, multiline, disabled, se
   return multiline ? <Textarea rows={1} {...P} /> : <Input {...P} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />;
 }
 
-const EMOJI = "📝 📄 📁 📚 📌 ⭐ 💡 🎯 ✅ 📅 🗂️ 🧠 💼 🏠 ✈️ 🍽️ 💰 🔬 🎨 🎵 🚀 🔥 ❤️ 🌱".split(" ");
+const EMOJI = ("📝 📄 📁 📚 📖 📌 ⭐ 💡 🎯 ✅ 📅 🗂️ 🧠 💼 🏠 ✈️ 🍽️ 💰 🔬 🎨 🎵 🚀 🔥 ❤️ 🌱 " +
+  "📊 📈 📋 📎 🔖 🔍 🔒 🔑 🛠️ ⚙️ 💻 📱 🖥️ 🌐 ☁️ 📦 🧪 🧬 🧮 📐 " +
+  "🏆 🥇 🎓 🏫 📣 💬 📧 📞 🗓️ ⏰ ⌛ 🔔 " +
+  "😀 😎 🤔 🥳 🤝 👍 👀 🙌 💪 🎉 🎁 🎮 🎬 📷 🎤 🎧 " +
+  "🌍 🗺️ 🏖️ ⛰️ 🌳 🌸 🌙 ☀️ ⚡ 🌈 ❄️ 🌊 " +
+  "🍎 🍕 ☕ 🍰 🥗 🏃 🧘 🚗 🚲 🐶 🐱 🦋 " +
+  "💎 🧩 🪴 🛒 🏦 ⚖️ 🧾 📜 🚩 ❓ ❗ 🔗").split(" ");
 
 /** Page icon: pick a preset, or paste/type any emoji. */
 function IconPicker({ n, ed }: { n: N; ed: boolean }) {
   const ws = useWs();
-  const [custom, setCustom] = useState("");
   const set = (icon: string) => ws.patch(n.id, { icon });
   if (!ed && !n.icon) return null;
   return (
@@ -86,12 +91,9 @@ function IconPicker({ n, ed }: { n: N; ed: boolean }) {
         {n.icon ? <button aria-label="Change icon" className="mb-2 rounded-lg p-1 text-5xl leading-none transition-colors hover:bg-accent">{n.icon}</button>
           : <Button variant="ghost" size="sm" className="mb-2 -ml-2 text-muted-foreground"><SmilePlus size={16} />Add icon</Button>}
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-64 space-y-2 p-2">
-        <div className="grid grid-cols-6 gap-1">{EMOJI.map((e) => <button key={e} className="rounded-md p-1 text-xl hover:bg-accent" onClick={() => set(e)}>{e}</button>)}</div>
-        <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); const v = [...custom.trim()][0]; if (v) { set(v); setCustom(""); } }}>
-          <Input value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="Any emoji" className="h-8" />
-          {n.icon && <Button type="button" size="sm" variant="outline" onClick={() => set("")}>Remove</Button>}
-        </form>
+      <PopoverContent align="start" className="w-72 space-y-2 p-2">
+        <div className="grid max-h-64 grid-cols-8 gap-1 overflow-y-auto">{EMOJI.map((e) => <button key={e} className="rounded-md p-1 text-xl hover:bg-accent" onClick={() => set(e)}>{e}</button>)}</div>
+        {n.icon && <Button type="button" size="sm" variant="outline" className="w-full" onClick={() => set("")}>Remove icon</Button>}
       </PopoverContent>
     </Popover>
   );
@@ -178,7 +180,7 @@ function FolderView({ n }: { n: N }) {
             <TagBar n={n} ed={ed} />
         <Inline multiline value={n.description} disabled={!ed} onSave={(description) => ws.patch(n.id, { description })} className="mt-2 text-base leading-6 text-muted-foreground md:text-base" placeholder={ed ? "Add a description" : ""} />
           </div>
-          {ed && <div className="flex gap-2"><Button variant="outline" onClick={() => ws.create("folder", n.id)}><FolderPlus size={16} />New folder</Button><Button onClick={() => ws.create("doc", n.id)}><FilePlus size={16} />New file</Button></div>}
+          {ed && <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => ws.dialog({ kind: "import", id: n.id })}><Upload size={16} />Import</Button><Button variant="outline" onClick={() => ws.create("folder", n.id)}><FolderPlus size={16} />New folder</Button><Button onClick={() => ws.create("doc", n.id)}><FilePlus size={16} />New file</Button></div>}
         </div>
         <div className="mt-10">{kids.length ? <NodeCards nodes={kids} /> : <div className="rounded-xl border border-dashed border-brand/40 py-14 text-center"><p className="text-sm text-muted-foreground">Nothing planted here yet</p>{ed && <Button className="mt-4" onClick={() => ws.create("doc", n.id)}>New file</Button>}</div>}</div>
       </div>
@@ -229,6 +231,29 @@ function Backlinks({ id }: { id: string }) {
   );
 }
 
+type Ptr = { id: number; name: string; color: string; x: number; y: number };
+
+/** Other people's live mouse pointers, drawn over the note. Positions are relative to the note column, so they follow scrolling. */
+function Pointers({ h }: { h: Handle }) {
+  const [pts, setPts] = useState<Ptr[]>([]);
+  useEffect(() => {
+    const aw = h.provider.awareness!;
+    const sync = () => setPts([...aw.getStates()].filter(([id, s]) => id !== aw.clientID && s.user && s.pointer).map(([id, s]) => ({ id, name: s.user.name, color: s.user.color, x: s.pointer.x, y: s.pointer.y })));
+    aw.on("change", sync); sync();
+    return () => { aw.off("change", sync); };
+  }, [h]);
+  return (
+    <div className="pointer-events-none absolute inset-0 z-20" aria-hidden>
+      {pts.map((p) => (
+        <div key={p.id} className="absolute left-0 top-0 transition-transform duration-75 ease-linear" style={{ transform: `translate(${p.x}px, ${p.y}px)` }}>
+          <svg width="16" height="20" viewBox="0 0 16 20" className="drop-shadow"><path d="M1 1l13 8.5-5.7 1.6L6 17.5z" fill={p.color} stroke="#10150a" strokeWidth="1" strokeLinejoin="round" /></svg>
+          <span className="ml-3 -mt-1 block w-max rounded-md px-1.5 py-0.5 text-[11px] font-medium leading-4 text-[#10150a]" style={{ background: p.color }}>{p.name}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 type Peer = { id: number; name: string; color: string; uid?: string; email?: string; image?: string };
 
 /** Avatars of everyone in this note (you first). Click one → who they are, and jump to where their cursor is. */
@@ -236,7 +261,7 @@ function Presence({ me, peers }: { me: { id: string; name: string; email: string
   const others = [...new Map(peers.map((p) => [p.uid ?? p.name, p])).values()].filter((p) => p.uid !== me.id);
   const people = [{ uid: me.id, name: me.name, email: me.email, image: me.image, self: true }, ...others.map((p) => ({ uid: p.uid ?? p.name, name: p.name, email: p.email, image: p.image, self: false }))];
   const jump = (name: string) => {
-    const el = [...document.querySelectorAll(".ProseMirror-yjs-cursor")].find((e) => e.textContent?.trim() === name);
+    const el = [...document.querySelectorAll(".bn-collaboration-cursor__label")].find((e) => e.textContent?.trim() === name);
     el ? el.scrollIntoView({ behavior: "smooth", block: "center" }) : toast(`${name} hasn't placed a cursor yet`);
   };
   return (
@@ -268,6 +293,18 @@ function DocView({ n }: { n: N }) {
   const [outline, setOutline] = useState<OItem[]>([]);
   const [words, setWords] = useState(0);
   const [hist, setHist] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => { // broadcast my mouse pointer (relative to the note column) while it's over this page
+    if (!h || !box.current) return;
+    const el = box.current, aw = h.provider.awareness!;
+    let last = 0, cx = 0, cy = 0;
+    const send = () => { const r = el.getBoundingClientRect(); aw.setLocalStateField("pointer", { x: Math.round(Math.max(-60, Math.min(r.width + 60, cx - r.left))), y: Math.round(cy - r.top) }); };
+    const move = (e: MouseEvent) => { cx = e.clientX; cy = e.clientY; const now = performance.now(); if (now - last > 40) { last = now; send(); } };
+    const clear = () => aw.setLocalStateField("pointer", null);
+    const scroll = () => cx | cy ? send() : undefined; // content moved under a still mouse
+    document.addEventListener("mousemove", move); document.documentElement.addEventListener("mouseleave", clear); document.addEventListener("scroll", scroll, true); window.addEventListener("blur", clear);
+    return () => { document.removeEventListener("mousemove", move); document.documentElement.removeEventListener("mouseleave", clear); document.removeEventListener("scroll", scroll, true); window.removeEventListener("blur", clear); clear(); };
+  }, [h]);
   const unread = ws.inbox.some((m) => m.nodeId === n.id);
   useEffect(() => { if (unread) call("/api/inbox", "POST", { nodeId: n.id }).then(ws.refresh).catch(() => {}); }, [unread]); // eslint-disable-line
   useEffect(() => {
@@ -316,19 +353,23 @@ function DocView({ n }: { n: N }) {
   return (
     <motion.div {...fade}>
       <TopBar right={<>
+        <span className="mr-2 flex min-w-0 items-center gap-2 text-xs text-muted-foreground"><span className={cn("size-1.5 shrink-0 rounded-full", status === "connected" ? "bg-brand" : "bg-[#f0b46a]")} /><span className="shrink-0">{status === "connected" ? (ed ? "Live" : "Live, view only") : "Connecting"}</span><span className="hidden max-w-[30vw] truncate lg:inline">· {words.toLocaleString()} {words === 1 ? "word" : "words"} · {Math.max(1, Math.round(words / 200))} min read · Edited {ago(n.updatedAt)}{peers.length > 0 && ` · ${peers.map((p) => p.name).join(", ")} here`}</span></span>
         <Presence me={ws.user} peers={peers} />
         <ShareBtn n={n} />
         <DropdownMenu>
           <DropdownMenuTrigger asChild><IconBtn label="More"><MoreHorizontal size={16} /></IconBtn></DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-52">
             <DropdownMenuItem onClick={() => ws.patch(n.id, { starred: !n.starred })}><Star size={16} className="mr-2" />{n.starred ? "Unstar" : "Star"}</DropdownMenuItem>
+            <DropdownMenuItem className="sm:hidden" onClick={() => exportAs("pdf")}><Download size={16} className="mr-2" />Download PDF</DropdownMenuItem>
+            <DropdownMenuItem className="sm:hidden" onClick={() => exportAs("md")}><Download size={16} className="mr-2" />Download Markdown</DropdownMenuItem>
             {ed && h && <DropdownMenuItem onClick={() => setHist(true)}><History size={16} className="mr-2" />Version history</DropdownMenuItem>}
           </DropdownMenuContent>
         </DropdownMenu>
       </>}><Crumbs n={n} /></TopBar>
       {h && ed && <HistorySheet id={n.id} h={h} open={hist} onClose={() => setHist(false)} />}
       {h ? <DocToolbar editor={h.editor} editable={ed} onExport={exportAs} /> : <div className="h-11 border-b" />}
-      <div className="mx-auto max-w-[900px] px-4 pb-40 pt-6 sm:px-6 md:px-8 md:pt-8">
+      <div ref={box} className="relative mx-auto max-w-[900px] px-4 pb-40 pt-6 sm:px-6 md:px-8 md:pt-8">
+        {h && <Pointers h={h} />}
         <IconPicker n={n} ed={ed} />
         <Inline value={n.name} disabled={!ed} onSave={(name) => name.trim() && ws.patch(n.id, { name })} className="font-display font-medium tracking-tight text-foreground text-[32px] leading-10 md:text-[44px] md:leading-[52px]" placeholder="Untitled" selectIfDefault />
         <TagBar n={n} ed={ed} />
@@ -337,8 +378,7 @@ function DocView({ n }: { n: N }) {
             {outline.map((o) => <button key={o.id} onClick={() => document.querySelector(`[data-id="${o.id}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" })} className={cn("block max-w-full truncate text-left text-sm text-muted-foreground transition-colors hover:text-brand", o.level === 2 && "pl-4", o.level === 3 && "pl-8")}>{o.text}</button>)}
           </nav>
         )}
-        <p className="mb-8 mt-5 flex items-center gap-2 text-sm text-muted-foreground"><span className={cn("size-1.5 rounded-full", status === "connected" ? "bg-brand" : "bg-[#f0b46a]")} />{status === "connected" ? (ed ? "Live" : "Live, view only") : "Connecting"} · {words.toLocaleString()} {words === 1 ? "word" : "words"} · {Math.max(1, Math.round(words / 200))} min read · Edited {ago(n.updatedAt)}{peers.length > 0 && ` · ${peers.map((p) => p.name).join(", ")} here`}</p>
-        <Editor docId={n.id} user={ws.user} readOnly={!ed} onReady={setH} />
+        <div className="pt-6"><Editor docId={n.id} user={ws.user} readOnly={!ed} onReady={setH} /></div>
         <Backlinks id={n.id} />
       </div>
     </motion.div>
@@ -361,7 +401,7 @@ export function HomeView() {
       <div className="mx-auto max-w-[620px] px-4 pb-24 pt-8 sm:px-6 md:px-0 md:pt-16">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <h1 className="font-medium tracking-tight text-[32px] leading-10 md:text-[44px] md:leading-[52px]">{hello}</h1>
-          <div className="flex shrink-0 gap-2"><Button variant="outline" onClick={() => ws.create("folder", null)}><FolderPlus size={16} />New folder</Button><Button onClick={() => ws.create("doc", null)}><FilePlus size={16} />New file</Button></div>
+          <div className="flex shrink-0 flex-wrap gap-2"><Button variant="outline" onClick={() => ws.dialog({ kind: "import", id: "root" })}><Upload size={16} />Import</Button><Button variant="outline" onClick={() => ws.create("folder", null)}><FolderPlus size={16} />New folder</Button><Button onClick={() => ws.create("doc", null)}><FilePlus size={16} />New file</Button></div>
         </div>
         {ws.inbox.length > 0 && (
           <section className="mt-10"><div className="mb-2 flex items-center justify-between"><h2 className="text-sm font-normal text-muted-foreground">Mentions</h2><button className="text-xs text-muted-foreground hover:text-foreground" onClick={() => call("/api/inbox", "POST", {}).then(ws.refresh)}>Mark all read</button></div>

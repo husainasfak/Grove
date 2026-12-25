@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { ChevronRight, FilePlus, FileText, Folder, FolderInput, FolderOpen, FolderPlus, LogOut, Monitor, MoreHorizontal, Moon, Pencil, Plus, Share2, Star, Sun, Trash2, Users } from "lucide-react";
+import { ChevronRight, FilePlus, FileText, Folder, FolderInput, FolderOpen, FolderPlus, LogOut, Monitor, MoreHorizontal, Moon, Pencil, Plus, Share2, Star, Sun, Trash2, Upload, Users } from "lucide-react";
 import { useTheme } from "next-themes";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
@@ -12,12 +12,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { signOut } from "@/lib/auth-client";
 import { IconBtn, UserAvatar, call, toast } from "./ui";
-import { DeleteDialog, DetailsDialog, MoveDialog, Palette, ShareDialog } from "./dialogs";
+import { DeleteDialog, DetailsDialog, ImportDialog, MoveDialog, Palette, ShareDialog } from "./dialogs";
 
 export type N = { id: string; type: "folder" | "doc"; name: string; description: string; parentId: string | null; role: "owner" | "editor" | "viewer"; starred: boolean; tags: string[]; icon: string; shared: boolean; updatedAt: string; createdAt: string };
 export type Mention = { id: string; nodeId: string; from: string; createdAt: string };
 export type U = { id: string; name: string; email: string; image?: string | null };
-type Dlg = { kind: "share" | "details" | "delete" | "move"; id: string } | null;
+type Dlg = { kind: "share" | "details" | "delete" | "move" | "import"; id: string } | null; // import: id is a folder id, or "root"
 
 type Ctx = {
   user: U; nodes: N[]; links: [string, string][]; inbox: Mention[]; ready: boolean; byId: (id: string) => N | undefined; kids: (id: string | null) => N[];
@@ -92,6 +92,7 @@ export function Shell({ user, children }: { user: U; children: ReactNode }) {
       <DetailsDialog id={dlg?.kind === "details" ? dlg.id : null} />
       <MoveDialog id={dlg?.kind === "move" ? dlg.id : null} />
       <DeleteDialog id={dlg?.kind === "delete" ? dlg.id : null} />
+      <ImportDialog id={dlg?.kind === "import" ? dlg.id : null} />
       <Palette open={pal} onClose={() => setPal(false)} />
     </C.Provider>
   );
@@ -124,7 +125,7 @@ function AppSidebar() {
         </div>
         <SidebarMenu className="gap-0.5">
           <SidebarMenuItem><SidebarMenuButton asChild isActive={path === "/app"} className="h-8 text-muted-foreground data-[active=true]:bg-transparent data-[active=true]:text-foreground"><Link href="/app"><span className="flex-1">Home</span>{ws.inbox.length > 0 && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-brand px-1 text-xs font-medium text-background">{ws.inbox.length}</span>}</Link></SidebarMenuButton></SidebarMenuItem>
-          <SidebarMenuItem><SidebarMenuButton onClick={() => { setOpenMobile(false); ws.palette(); }} className="h-8 text-muted-foreground"><span className="flex-1">Search</span><Kbd>Ctrl K</Kbd></SidebarMenuButton></SidebarMenuItem>
+          <SidebarMenuItem><SidebarMenuButton onClick={() => { setOpenMobile(false); ws.palette(); }} className="h-8 text-muted-foreground"><span className="flex-1">Search</span><Kbd className="[@media(hover:none)]:hidden">Ctrl K</Kbd></SidebarMenuButton></SidebarMenuItem>
           <SidebarMenuItem><SidebarMenuButton asChild isActive={path === "/app/graph"} className="h-8 text-muted-foreground data-[active=true]:bg-transparent data-[active=true]:text-foreground"><Link href="/app/graph">Graph</Link></SidebarMenuButton></SidebarMenuItem>
           <SidebarMenuItem><SidebarMenuButton asChild isActive={path === "/app/trash"} className="h-8 text-muted-foreground data-[active=true]:bg-transparent data-[active=true]:text-foreground"><Link href="/app/trash">Trash</Link></SidebarMenuButton></SidebarMenuItem>
         </SidebarMenu>
@@ -141,7 +142,7 @@ function AppSidebar() {
         <SidebarGroup onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { setOver(false); dropTo(null)(e); }} className={cn("rounded-lg px-2 py-2 transition-colors", over && "bg-brand/10")}>
           <div className="flex h-6 items-center justify-between pl-2 pr-0.5">
             <span className="text-xs text-muted-foreground">Workspace</span>
-            <IconBtn label="New folder" className="size-6" onClick={() => ws.create("folder", null)}><FolderPlus /></IconBtn>
+            <span className="flex"><IconBtn label="Import notes" className="size-6 pointer-coarse:size-8" onClick={() => ws.dialog({ kind: "import", id: "root" })}><Upload /></IconBtn><IconBtn label="New folder" className="size-6 pointer-coarse:size-8" onClick={() => ws.create("folder", null)}><FolderPlus /></IconBtn></span>
           </div>
           <SidebarGroupContent className="mt-1">
             {!ready ? <div className="space-y-1 px-1"><Skeleton className="h-8" /><Skeleton className="h-8 w-4/5" /></div> : (
@@ -226,14 +227,15 @@ function Row({ n, depth, dropTo }: { n: N; depth: number; dropTo: (p: string | n
           {n.shared && !edit && <Users size={16} className="shrink-0 text-muted-foreground/60" />}
         </Link>
         <div className="flex items-center opacity-0 transition-opacity focus-within:opacity-100 group-hover/row:opacity-100 [@media(hover:none)]:opacity-100">
-          {isFolder && ed && <IconBtn label="New note inside" className="size-6" onClick={() => { toggle(true); ws.create("doc", n.id); }}><FilePlus size={16} /></IconBtn>}
+          {isFolder && ed && <IconBtn label="New note inside" className="size-6 pointer-coarse:size-8" onClick={() => { toggle(true); ws.create("doc", n.id); }}><FilePlus size={16} /></IconBtn>}
           <DropdownMenu>
-            <DropdownMenuTrigger asChild><IconBtn label="More" className="size-6"><MoreHorizontal size={16} /></IconBtn></DropdownMenuTrigger>
+            <DropdownMenuTrigger asChild><IconBtn label="More" className="size-6 pointer-coarse:size-8"><MoreHorizontal size={16} /></IconBtn></DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="w-52">
               {ed && <DropdownMenuItem onClick={() => setEdit(true)}><Pencil size={16} className="mr-2" />Rename</DropdownMenuItem>}
               {ed && <DropdownMenuItem onClick={() => ws.dialog({ kind: "details", id: n.id })}><Folder size={16} className="mr-2" />Edit details</DropdownMenuItem>}
               {isFolder && ed && <DropdownMenuItem onClick={() => { toggle(true); ws.create("doc", n.id); }}><FilePlus size={16} className="mr-2" />New note</DropdownMenuItem>}
               {isFolder && ed && <DropdownMenuItem onClick={() => { toggle(true); ws.create("folder", n.id); }}><FolderPlus size={16} className="mr-2" />New folder</DropdownMenuItem>}
+              {isFolder && ed && <DropdownMenuItem onClick={() => ws.dialog({ kind: "import", id: n.id })}><Upload size={16} className="mr-2" />Import here…</DropdownMenuItem>}
               {ed && <DropdownMenuItem onClick={() => ws.dialog({ kind: "move", id: n.id })}><FolderInput size={16} className="mr-2" />Move to…</DropdownMenuItem>}
               <DropdownMenuItem onClick={() => ws.patch(n.id, { starred: !n.starred })}><Star size={16} className="mr-2" />{n.starred ? "Unstar" : "Star"}</DropdownMenuItem>
               {n.role === "owner" && <DropdownMenuItem onClick={() => ws.dialog({ kind: "share", id: n.id })}><Share2 size={16} className="mr-2" />Share & permissions</DropdownMenuItem>}

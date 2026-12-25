@@ -32,7 +32,7 @@ export const POST = api(async (req: Request) => {
   const _id = crypto.randomUUID();
   await db().nodes.insertOne({
     _id, type, name: String(b.name || "").trim() || (type === "doc" ? "Untitled" : "New folder"),
-    description: "", parentId, ownerId, createdBy: u.id, members: [], starredBy: [], createdAt: now, updatedAt: now,
+    description: "", parentId, ownerId, createdBy: u.id, members: [], starredBy: [], ...(Array.isArray(b.tags) ? { tags: [...new Set<string>(b.tags.map((t: unknown) => String(t).trim().toLowerCase().slice(0, 30)).filter(Boolean))].slice(0, 20) } : {}), createdAt: now, updatedAt: now,
   });
   return { id: _id };
 });

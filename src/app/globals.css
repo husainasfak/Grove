@@ -122,8 +122,8 @@ button:not(:disabled), [role="button"] { cursor: pointer; }
 .bn-editor, .bn-container .bn-editor { background: transparent !important; padding-inline: 0; font-size: 16px; line-height: 1.65; }
 .bn-container { background: transparent !important; }
 .bn-block-content[data-content-type="heading"] { font-family: var(--font-space), system-ui; letter-spacing: -.02em; }
-.ProseMirror-yjs-cursor { border-left-width: 2px !important; border-right-width: 0 !important; margin-left: -1px; margin-right: -1px; }
-.ProseMirror-yjs-cursor > div { border-radius: 4px 4px 4px 0 !important; font: 500 11px var(--font-mona) !important; padding: 1px 6px !important; top: -1.5em !important; color: #10150a !important; }
+.bn-collaboration-cursor__caret { width: 2px; border-radius: 1px; }
+.bn-collaboration-cursor__label { max-width: 20rem !important; max-height: 1.2rem !important; /* BlockNote only expands labels on hover/activity; keep names always visible */ border-radius: 4px 4px 4px 0 !important; font: 500 11px var(--font-mona) !important; padding: 1px 6px !important; top: -1.6em !important; color: #10150a !important; }
 .bn-editor mark.hl { color: #1a1a1a; border-radius: 3px; padding: 0 2px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 .bn-editor mark.hl[data-hl="yellow"] { background: #fde047; }
 .bn-editor mark.hl[data-hl="green"] { background: #86efac; }

@@ -121,7 +121,7 @@ function Inner({ ydoc, provider, docId, user, readOnly, onReady, isPublic }: Omi
   const { resolvedTheme } = useTheme();
   const editor = useCreateBlockNote(withCollaboration({
     schema,
-    collaboration: { provider: { awareness: provider.awareness ?? undefined }, fragment: ydoc.getXmlFragment("document-store"), user: { name: user.name, color: colorOf(user.id), id: user.id, email: user.email, image: user.image ?? "" } },
+    collaboration: { showCursorLabels: "always", provider: { awareness: provider.awareness ?? undefined }, fragment: ydoc.getXmlFragment("document-store"), user: { name: user.name, color: colorOf(user.id), id: user.id, email: user.email, image: user.image ?? "" } },
     uploadFile: async (file: File) => {
       const fd = new FormData();
       fd.append("file", file);
