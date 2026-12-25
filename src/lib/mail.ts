@@ -20,3 +20,16 @@ export async function sendInvite(o: { to: string; inviter: string; what: string;
   return !error;
 }
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+
+export async function sendMention(o: { to: string; from: string; what: string; link: string }) {
+  console.log(`[mention] ${o.to} → ${o.link}`);
+  if (!process.env.RESEND_API_KEY) return false;
+  const { error } = await new Resend(process.env.RESEND_API_KEY).emails.send({
+    from: process.env.RESEND_FROM || "Grove <onboarding@resend.dev>",
+    to: o.to,
+    subject: `${o.from} mentioned you in “${o.what}”`,
+    html: `<div style="font-family:system-ui,sans-serif;max-width:440px;margin:auto;padding:24px"><p style="font-size:16px"><b>${esc(o.from)}</b> mentioned you in <b>${esc(o.what)}</b>.</p><p><a href="${o.link}" style="display:inline-block;background:#C6E68A;color:#10150a;text-decoration:none;font-weight:600;padding:10px 18px;border-radius:9px">Open note</a></p></div>`,
+  });
+  if (error) console.error("[resend]", error);
+  return !error;
+}

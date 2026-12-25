@@ -1,7 +1,7 @@
 "use client";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { FileText, Folder, Link2, X } from "lucide-react";
+import { Folder, Globe, Link2, X } from "lucide-react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,7 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { IconBtn, UserAvatar, call, toast } from "./ui";
-import { useWs } from "./shell";
+import { NodeIcon, useWs } from "./shell";
 
 export function DetailsDialog({ id }: { id: string | null }) {
   const ws = useWs();
@@ -54,17 +54,17 @@ export function DeleteDialog({ id }: { id: string | null }) {
       const inside = (x?: string): boolean => !!x && (x === id || inside(ws.byId(x)?.parentId ?? undefined));
       if (inside(active)) router.push(last?.parentId ? `/app/${last.parentId}` : "/app");
       await ws.refresh();
-      toast(leave ? "Left" : "Deleted");
+      toast(leave ? "Left" : "Moved to Trash");
     } catch (e) { toast.error((e as Error).message); }
   };
   return (
     <AlertDialog open={!!id} onOpenChange={(o) => !o && ws.dialog(null)}>
       <AlertDialogContent className="max-w-[calc(100%-2rem)] sm:max-w-md">
         <AlertDialogHeader>
-          <AlertDialogTitle>{leave ? `Leave “${last?.name}”?` : `Delete “${last?.name}”?`}</AlertDialogTitle>
-          <AlertDialogDescription>{leave ? "You'll lose access until someone invites you again." : last?.type === "folder" ? "This folder and everything inside it will be permanently deleted for everyone." : "This note will be permanently deleted for everyone."}</AlertDialogDescription>
+          <AlertDialogTitle>{leave ? `Leave “${last?.name}”?` : `Move “${last?.name}” to Trash?`}</AlertDialogTitle>
+          <AlertDialogDescription>{leave ? "You'll lose access until someone invites you again." : last?.type === "folder" ? "This folder and everything inside it moves to Trash for everyone. You can restore it for 30 days." : "This note moves to Trash for everyone. You can restore it for 30 days."}</AlertDialogDescription>
         </AlertDialogHeader>
-        <AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction onClick={go} className="bg-destructive text-white hover:bg-destructive/90">{leave ? "Leave" : "Delete"}</AlertDialogAction></AlertDialogFooter>
+        <AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction onClick={go} className="bg-destructive text-white hover:bg-destructive/90">{leave ? "Leave" : "Move to Trash"}</AlertDialogAction></AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
   );
@@ -97,7 +97,7 @@ export function MoveDialog({ id }: { id: string | null }) {
 }
 
 type P = { userId: string; name: string; email: string; image?: string | null };
-type Share = { owner: P; members: (P & { role: string })[]; pending: { token: string; email: string; role: string }[]; link: { token: string; role: string } | null };
+type Share = { publicToken: string | null; owner: P; members: (P & { role: string })[]; pending: { token: string; email: string; role: string }[]; link: { token: string; role: string } | null };
 
 function RoleSelect({ v, on }: { v: string; on: (v: string) => void }) {
   return (
@@ -135,6 +135,14 @@ export function ShareDialog({ id }: { id: string | null }) {
     try {
       const x = await call<{ link: string }>(`/api/nodes/${id}/share`, "POST", { link: true, role: r });
       await navigator.clipboard.writeText(x.link); toast("Link copied"); await load();
+    } catch (e) { toast.error((e as Error).message); }
+  }
+  const publicUrl = data?.publicToken ? `${location.origin}/p/${data.publicToken}` : "";
+  async function publish(on: boolean) {
+    try {
+      const r = await call<{ publicToken?: string }>(`/api/nodes/${id}/public`, on ? "POST" : "DELETE");
+      await load();
+      if (on) { await navigator.clipboard.writeText(`${location.origin}/p/${r.publicToken}`).catch(() => {}); toast("Public link copied"); }
     } catch (e) { toast.error((e as Error).message); }
   }
   async function invite(e: React.FormEvent) {
@@ -187,6 +195,21 @@ export function ShareDialog({ id }: { id: string | null }) {
           </div>
           {data?.link && <button type="button" className="text-xs text-muted-foreground underline-offset-4 hover:text-destructive hover:underline" onClick={() => act("DELETE", { token: data.link!.token })}>Turn off link</button>}
         </div>
+        {n?.type === "doc" && (
+          <div className="space-y-2 border-t pt-4">
+            <p className="text-sm">Publish to the web</p>
+            {publicUrl ? (
+              <>
+                <p className="text-xs text-muted-foreground">Anyone with this link can read the note, no sign-in needed. Comments stay private.</p>
+                <div className="flex gap-2">
+                  <Input readOnly value={publicUrl} onFocus={(e) => e.target.select()} className="min-w-0 flex-1 text-xs" />
+                  <Button type="button" variant="outline" onClick={() => navigator.clipboard.writeText(publicUrl).then(() => toast("Link copied"))}>Copy</Button>
+                </div>
+                <button type="button" className="text-xs text-muted-foreground underline-offset-4 hover:text-destructive hover:underline" onClick={() => publish(false)}>Stop publishing</button>
+              </>
+            ) : <Button type="button" variant="outline" className="w-full" onClick={() => publish(true)}><Globe size={16} />Create public link</Button>}
+          </div>
+        )}
         {n?.parentId && <p className="rounded-xl border p-3 text-sm text-muted-foreground">Access can also come from the parent folder <b className="font-medium text-foreground">{ws.byId(n.parentId)?.name}</b>.</p>}
       </SheetContent>
     </Sheet>
@@ -207,13 +230,13 @@ export function Palette({ open, onClose }: { open: boolean; onClose: () => void 
 
   const path = (id: string): string => { const n = ws.byId(id); return n ? (n.parentId ? path(n.parentId) + " / " : "") + n.name : ""; };
   const lq = q.toLowerCase();
-  const nameHits = ws.nodes.filter((n) => n.name.toLowerCase().includes(lq)).sort((a, b) => +new Date(b.updatedAt) - +new Date(a.updatedAt)).slice(0, 8).map((n) => ({ id: n.id, sub: n.parentId ? path(n.parentId) : "" }));
+  const nameHits = ws.nodes.filter((n) => n.name.toLowerCase().includes(lq) || n.tags.some((t) => t.includes(lq.replace(/^#/, "")))).sort((a, b) => +new Date(b.updatedAt) - +new Date(a.updatedAt)).slice(0, 8).map((n) => ({ id: n.id, sub: n.parentId ? path(n.parentId) : "" }));
   const seen = new Set(nameHits.map((h) => h.id));
   const hits = content.filter((c) => !seen.has(c.id) && ws.byId(c.id));
   const go = (id: string) => { onClose(); router.push(`/app/${id}`); };
   const Item = ({ id, sub }: { id: string; sub: string }) => { const n = ws.byId(id)!; return (
     <CommandItem key={id} value={id} onSelect={() => go(id)} className="gap-3">
-      {n.type === "doc" ? <FileText className="text-muted-foreground" /> : <Folder className="text-muted-foreground" />}
+      <span className="text-muted-foreground"><NodeIcon n={n} /></span>
       <span className="min-w-0"><span className="block truncate">{n.name}</span>{sub && <span className="block truncate text-xs text-muted-foreground">{sub}</span>}</span>
     </CommandItem>); };
   return (

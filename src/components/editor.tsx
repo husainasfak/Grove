@@ -1,23 +1,26 @@
 "use client";
 import "@blocknote/core/fonts/inter.css";
 import { BlockNoteSchema, defaultInlineContentSpecs, defaultStyleSpecs } from "@blocknote/core";
-import { withCollaboration } from "@blocknote/core/yjs";
+import { CommentsExtension, DefaultThreadStoreAuth } from "@blocknote/core/comments";
+import { withCollaboration, YjsThreadStore } from "@blocknote/core/yjs";
 import { createReactInlineContentSpec, createReactStyleSpec, SuggestionMenuController, useCreateBlockNote } from "@blocknote/react";
+import { FloatingComposerController, FloatingThreadController } from "@blocknote/react/comments";
 import { BlockNoteView } from "@blocknote/shadcn";
 import "@blocknote/shadcn/style.css";
 import { HocuspocusProvider } from "@hocuspocus/provider";
 import { FileText } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as Y from "yjs";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useWs } from "./shell";
 import { useTheme } from "next-themes";
-import { colorOf } from "./ui";
+import { call, colorOf } from "./ui";
 
 function WikiPill({ target, title }: { target: string; title: string }) {
   const ws = useWs();
   const router = useRouter();
+  if (!ws) return <span className="wikilink"><FileText size={16} />{title || "Untitled"}</span>; // public page: no workspace, no links
   const n = ws.byId(target);
   const missing = ws.ready && !n;
   return (
@@ -32,18 +35,27 @@ const WikiLink = createReactInlineContentSpec(
   { type: "wikilink", propSchema: { target: { default: "" }, title: { default: "" } }, content: "none" },
   { render: ({ inlineContent }) => <WikiPill target={inlineContent.props.target} title={inlineContent.props.title} /> },
 );
+/** @mention — an inline pill; the person is notified when it's inserted (see the "@" menu below). */
+const Mention = createReactInlineContentSpec(
+  { type: "mention", propSchema: { userId: { default: "" }, name: { default: "" } }, content: "none" },
+  { render: ({ inlineContent }) => <span className="mention">@{inlineContent.props.name}</span> },
+);
 /** Font size as a multiple of the block's text size ("2em" = 2x), set from the header toolbar. */
 const FontSize = createReactStyleSpec({ type: "fontSize", propSchema: "string" }, { render: ({ value, contentRef }) => <span ref={contentRef} style={{ fontSize: value, lineHeight: 1.3 }} /> });
-export const schema = BlockNoteSchema.create({ inlineContentSpecs: { ...defaultInlineContentSpecs, wikilink: WikiLink }, styleSpecs: { ...defaultStyleSpecs, fontSize: FontSize } });
+/** Marker-pen highlight; value is a color name from HIGHLIGHTS, styled in globals.css (readable in light and dark). */
+const Highlight = createReactStyleSpec({ type: "highlight", propSchema: "string" }, { render: ({ value, contentRef }) => <mark ref={contentRef} className="hl" data-hl={value} /> });
+export const schema = BlockNoteSchema.create({ inlineContentSpecs: { ...defaultInlineContentSpecs, wikilink: WikiLink, mention: Mention }, styleSpecs: { ...defaultStyleSpecs, fontSize: FontSize, highlight: Highlight } });
 
 export type Handle = { editor: ReturnType<typeof useCreateBlockNote>; provider: HocuspocusProvider };
 
-export default function Editor({ docId, user, readOnly, onReady }: { docId: string; user: { id: string; name: string; email: string; image?: string | null }; readOnly: boolean; onReady: (h: Handle | null) => void }) {
+type Props = { docId: string; user: { id: string; name: string; email: string; image?: string | null }; readOnly: boolean; onReady: (h: Handle | null) => void; publicToken?: string };
+
+export default function Editor({ docId, user, readOnly, onReady, publicToken }: Props) {
   const [ctx, setCtx] = useState<{ ydoc: Y.Doc; provider: HocuspocusProvider } | null>(null);
   const [synced, setSynced] = useState(false);
   useEffect(() => {
     const ydoc = new Y.Doc();
-    const provider = new HocuspocusProvider({ url: process.env.NEXT_PUBLIC_COLLAB_URL || `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/collab`, name: docId, document: ydoc, token: "cookie" });
+    const provider = new HocuspocusProvider({ url: process.env.NEXT_PUBLIC_COLLAB_URL || `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/collab`, name: docId, document: ydoc, token: publicToken ? `public:${publicToken}` : "cookie" });
     setCtx({ ydoc, provider });
     provider.on("synced", () => setSynced(true));
     const t = setTimeout(() => setSynced(true), 8000); // don't hide the editor forever if the server is unreachable
@@ -52,7 +64,7 @@ export default function Editor({ docId, user, readOnly, onReady }: { docId: stri
   return (
     <>
       {!synced && <div className="space-y-3 pt-2"><Skeleton className="h-4 w-3/4" /><Skeleton className="h-4 w-full" /><Skeleton className="h-4 w-2/3" /><Skeleton className="h-4 w-5/6" /></div>}
-      {ctx && <div className={synced ? undefined : "hidden"}><Inner {...ctx} docId={docId} user={user} readOnly={readOnly} onReady={onReady} /></div>}
+      {ctx && <div className={synced ? undefined : "hidden"}><Inner {...ctx} docId={docId} user={user} readOnly={readOnly} onReady={onReady} isPublic={!!publicToken} /></div>}
     </>
   );
 }
@@ -90,8 +102,22 @@ function cleanPaste(html: string) {
   return body.innerHTML;
 }
 
-function Inner({ ydoc, provider, docId, user, readOnly, onReady }: { ydoc: Y.Doc; provider: HocuspocusProvider; docId: string; user: { id: string; name: string; email: string; image?: string | null }; readOnly: boolean; onReady: (h: Handle | null) => void }) {
+/** Comments live in the note's own Yjs doc (map "threads"), so they sync live and are stored with it. Viewers can read them but not write. */
+const noWrite = () => false;
+function commentsFor(ydoc: Y.Doc, userId: string, readOnly: boolean, isPublic: boolean) {
+  // public readers get an empty store: comment highlights exist in the text, but nobody's comments are exposed
+  const map = isPublic ? new Y.Doc().getMap("threads") : ydoc.getMap("threads");
+  const auth = new DefaultThreadStoreAuth(userId, "editor");
+  if (readOnly) Object.assign(auth, { canCreateThread: noWrite, canAddComment: noWrite, canUpdateComment: noWrite, canDeleteComment: noWrite, canDeleteThread: noWrite, canResolveThread: noWrite, canUnresolveThread: noWrite, canAddReaction: noWrite, canDeleteReaction: noWrite });
+  return CommentsExtension({
+    threadStore: new YjsThreadStore(userId, map, auth),
+    resolveUsers: async (ids) => isPublic ? [] : (await call<{ userId: string; name: string; image: string | null }[]>(`/api/users?ids=${ids.join(",")}`)).map((u) => ({ id: u.userId, username: u.name, avatarUrl: u.image ?? "" })),
+  });
+}
+
+function Inner({ ydoc, provider, docId, user, readOnly, onReady, isPublic }: Omit<Props, "publicToken"> & { ydoc: Y.Doc; provider: HocuspocusProvider; isPublic: boolean }) {
   const ws = useWs();
+  const people = useRef<Promise<{ userId: string; name: string }[]> | null>(null);
   const { resolvedTheme } = useTheme();
   const editor = useCreateBlockNote(withCollaboration({
     schema,
@@ -103,7 +129,8 @@ function Inner({ ydoc, provider, docId, user, readOnly, onReady }: { ydoc: Y.Doc
       if (!r.ok) throw new Error(await r.text());
       return (await r.json()).url;
     },
-    placeholders: { default: "Type / for commands, [[ to link" },
+    extensions: [commentsFor(ydoc, user.id, readOnly, isPublic)],
+    placeholders: { default: "Type / for commands, [[ to link, @ to mention" },
     pasteHandler: ({ event, editor, defaultPasteHandler }) => {
       const html = event.clipboardData?.getData("text/html");
       // our own copy format and plain/markdown/files go through BlockNote untouched
@@ -115,7 +142,24 @@ function Inner({ ydoc, provider, docId, user, readOnly, onReady }: { ydoc: Y.Doc
   useEffect(() => { onReady({ editor, provider }); }, [editor, provider]); // eslint-disable-line
 
   return (
-    <BlockNoteView editor={editor} theme={resolvedTheme === "light" ? "light" : "dark"} editable={!readOnly} formattingToolbar={false}>
+    <BlockNoteView editor={editor} className={isPublic ? "public-doc" : undefined} theme={resolvedTheme === "light" ? "light" : "dark"} editable={!readOnly} formattingToolbar={false}>
+      {!isPublic && <><FloatingComposerController /><FloatingThreadController /></>}
+      {!readOnly && (
+        <SuggestionMenuController
+          triggerCharacter="@"
+          getItems={async (q) => {
+            people.current ??= call<{ userId: string; name: string }[]>(`/api/nodes/${docId}/people`).catch(() => []);
+            const needle = q.toLowerCase();
+            return (await people.current).filter((p) => p.userId !== user.id && p.name.toLowerCase().includes(needle)).slice(0, 8).map((p) => ({
+              title: p.name,
+              onItemClick: () => {
+                editor.insertInlineContent([{ type: "mention", props: { userId: p.userId, name: p.name } }, " "]);
+                call(`/api/nodes/${docId}/mention`, "POST", { userId: p.userId }).catch(() => {});
+              },
+            }));
+          }}
+        />
+      )}
       <SuggestionMenuController
         triggerCharacter="["
         minQueryLength={1}
@@ -125,7 +169,7 @@ function Inner({ ydoc, provider, docId, user, readOnly, onReady }: { ydoc: Y.Doc
           const from = v.state.selection.from;
           if (v.state.doc.textBetween(Math.max(0, from - q.length - 2), from - q.length) !== "[[") return [];
           const needle = q.toLowerCase();
-          return ws.nodes
+          return (ws?.nodes ?? [])
             .filter((n) => n.id !== docId && n.name.toLowerCase().includes(needle))
             .sort((a, b) => +new Date(b.updatedAt) - +new Date(a.updatedAt))
             .slice(0, 8)

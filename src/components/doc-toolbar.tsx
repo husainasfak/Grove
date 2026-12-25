@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useReducer, useState } from "react";
-import { AlignCenter, AlignLeft, AlignRight, Bold, CheckSquare, Download, Highlighter, Italic, Link2, List, ListOrdered, Minus, Plus, Redo2, Strikethrough, Underline, Undo2 } from "lucide-react";
+import { CommentsExtension } from "@blocknote/core/comments";
+import { AlignCenter, AlignLeft, AlignRight, Bold, CheckSquare, Download, Highlighter, Italic, Link2, List, ListOrdered, MessageSquarePlus, Minus, Plus, Redo2, Strikethrough, Underline, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -18,6 +19,9 @@ const SIZES = [["0.75em", "0.75x"], ["1em", "1x"], ["1.25em", "1.25x"], ["1.5em"
 // BlockNote's color names -> swatch (dark theme values)
 const COLORS: [string, string][] = [["default", "var(--foreground)"], ["gray", "#9b9a97"], ["brown", "#a27763"], ["red", "#e5605a"], ["orange", "#e8913a"], ["yellow", "#e0b84a"], ["green", "#c6e68a"], ["blue", "#5b9bd5"], ["purple", "#b8a4f5"], ["pink", "#e07bb0"]];
 const BLOCKS: [string, string, any?][] = [["paragraph", "Normal text"], ["heading:1", "Heading 1"], ["heading:2", "Heading 2"], ["heading:3", "Heading 3"], ["bulletListItem", "Bulleted list"], ["numberedListItem", "Numbered list"], ["checkListItem", "Checklist"], ["quote", "Quote"], ["codeBlock", "Code"]];
+
+// marker-pen colors (the CSS for [data-hl] lives in globals.css)
+export const HIGHLIGHTS: [string, string][] = [["yellow", "#fde047"], ["green", "#86efac"], ["blue", "#7dd3fc"], ["pink", "#f9a8d4"], ["orange", "#fdba74"], ["purple", "#c4b5fd"]];
 
 function Swatches({ kind, ed, active }: { kind: "textColor" | "backgroundColor"; ed: Ed; active?: string }) {
   return (
@@ -95,8 +99,14 @@ export function DocToolbar({ editor, editable, onExport }: { editor: Handle["edi
             <PopoverContent className="w-auto p-2" onOpenAutoFocus={(e) => e.preventDefault()} onCloseAutoFocus={(e) => e.preventDefault()}><Swatches kind="textColor" ed={ed} active={styles.textColor} /></PopoverContent>
           </Popover>
           <Popover>
-            <PopoverTrigger asChild><IconBtn label="Highlight" {...keep}><Highlighter size={16} /></IconBtn></PopoverTrigger>
-            <PopoverContent className="w-auto p-2" onOpenAutoFocus={(e) => e.preventDefault()} onCloseAutoFocus={(e) => e.preventDefault()}><Swatches kind="backgroundColor" ed={ed} active={styles.backgroundColor} /></PopoverContent>
+            <PopoverTrigger asChild><IconBtn label="Highlight" {...keep}><Highlighter size={16} style={{ color: HIGHLIGHTS.find(([n]) => n === styles.highlight)?.[1] }} /></IconBtn></PopoverTrigger>
+            <PopoverContent className="flex w-auto items-center gap-1.5 p-2" onOpenAutoFocus={(e) => e.preventDefault()} onCloseAutoFocus={(e) => e.preventDefault()}>
+              {HIGHLIGHTS.map(([name, hex]) => (
+                <button key={name} type="button" aria-label={`${name} highlight`} title={name} onMouseDown={(e) => e.preventDefault()} onClick={() => ed.addStyles({ highlight: name })}
+                  className={cn("size-6 rounded-md border transition-transform hover:scale-110", styles.highlight === name && "ring-2 ring-ring")} style={{ background: hex }} />
+              ))}
+              <button type="button" aria-label="No highlight" title="Remove highlight" onMouseDown={(e) => e.preventDefault()} onClick={() => styles.highlight && ed.removeStyles({ highlight: styles.highlight })} className="grid size-6 place-items-center rounded-md border text-xs text-muted-foreground transition-transform hover:scale-110">∅</button>
+            </PopoverContent>
           </Popover>
           <Popover onOpenChange={(o) => o && setUrl(ed.getSelectedLinkUrl?.() ?? "")}>
             <PopoverTrigger asChild><IconBtn label="Link" {...keep}><Link2 size={16} /></IconBtn></PopoverTrigger>
@@ -105,6 +115,7 @@ export function DocToolbar({ editor, editable, onExport }: { editor: Handle["edi
               <Button size="sm" onClick={() => { if (url.trim()) { ed.createLink(/^https?:|^mailto:/.test(url) ? url : `https://${url}`); ed.focus(); } }}>Apply</Button>
             </PopoverContent>
           </Popover>
+          <IconBtn label="Comment on selection" {...keep} onClick={() => ed.getExtension(CommentsExtension)?.startPendingComment()}><MessageSquarePlus size={16} /></IconBtn>
           <Separator orientation="vertical" className="mx-1.5 h-5" />
           {A("left", "Align left", <AlignLeft size={16} />)}
           {A("center", "Align center", <AlignCenter size={16} />)}

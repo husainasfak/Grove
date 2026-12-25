@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Fragment, useEffect, useRef, useState } from "react";
-import { FilePlus, FileText, Folder, FolderPlus, Link2, MoreHorizontal, Share2, Star, Users } from "lucide-react";
+import { FilePlus, FolderPlus, History, Link2, MoreHorizontal, Share2, SmilePlus, Star, Trash2, Undo2, Users, X } from "lucide-react";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -13,13 +13,15 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import { IconBtn, UserAvatar, ago, toast } from "./ui";
-import { byRecent, canEdit, useWs, type N } from "./shell";
+import { IconBtn, UserAvatar, ago, call, toast } from "./ui";
+import { NodeIcon, byRecent, canEdit, useWs, type N } from "./shell";
 import { TopBar } from "./topbar";
 import { DocToolbar } from "./doc-toolbar";
 import type { Handle } from "./editor";
 
 const Editor = dynamic(() => import("./editor"), { ssr: false, loading: () => <div className="space-y-3 pt-2"><Skeleton className="h-4 w-2/3" /><Skeleton className="h-4 w-1/2" /></div> });
+
+const HistorySheet = dynamic(() => import("./history"), { ssr: false });
 
 const fade = { initial: { opacity: 0 }, animate: { opacity: 1 }, transition: { duration: 0.15 } };
 
@@ -70,6 +72,47 @@ function Inline({ value, onSave, className, placeholder, multiline, disabled, se
   return multiline ? <Textarea rows={1} {...P} /> : <Input {...P} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />;
 }
 
+const EMOJI = "📝 📄 📁 📚 📌 ⭐ 💡 🎯 ✅ 📅 🗂️ 🧠 💼 🏠 ✈️ 🍽️ 💰 🔬 🎨 🎵 🚀 🔥 ❤️ 🌱".split(" ");
+
+/** Page icon: pick a preset, or paste/type any emoji. */
+function IconPicker({ n, ed }: { n: N; ed: boolean }) {
+  const ws = useWs();
+  const [custom, setCustom] = useState("");
+  const set = (icon: string) => ws.patch(n.id, { icon });
+  if (!ed && !n.icon) return null;
+  return (
+    <Popover>
+      <PopoverTrigger asChild disabled={!ed}>
+        {n.icon ? <button aria-label="Change icon" className="mb-2 rounded-lg p-1 text-5xl leading-none transition-colors hover:bg-accent">{n.icon}</button>
+          : <Button variant="ghost" size="sm" className="mb-2 -ml-2 text-muted-foreground"><SmilePlus size={16} />Add icon</Button>}
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-64 space-y-2 p-2">
+        <div className="grid grid-cols-6 gap-1">{EMOJI.map((e) => <button key={e} className="rounded-md p-1 text-xl hover:bg-accent" onClick={() => set(e)}>{e}</button>)}</div>
+        <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); const v = [...custom.trim()][0]; if (v) { set(v); setCustom(""); } }}>
+          <Input value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="Any emoji" className="h-8" />
+          {n.icon && <Button type="button" size="sm" variant="outline" onClick={() => set("")}>Remove</Button>}
+        </form>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** Lowercase tags under the title; Enter or comma adds, × removes. */
+function TagBar({ n, ed }: { n: N; ed: boolean }) {
+  const ws = useWs();
+  const [v, setV] = useState("");
+  const add = () => { const t = v.trim().replace(/^#/, "").toLowerCase(); setV(""); if (t && !n.tags.includes(t)) ws.patch(n.id, { tags: [...n.tags, t] }); };
+  if (!ed && !n.tags.length) return null;
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-1.5">
+      {n.tags.map((t) => (
+        <span key={t} className="inline-flex items-center gap-1 rounded-full bg-accent px-2.5 py-0.5 text-xs text-muted-foreground">#{t}{ed && <button aria-label={`Remove ${t}`} className="hover:text-foreground" onClick={() => ws.patch(n.id, { tags: n.tags.filter((x) => x !== t) })}><X size={12} /></button>}</span>
+      ))}
+      {ed && <input value={v} onChange={(e) => setV(e.target.value)} onBlur={add} onKeyDown={(e) => { if (e.key === "Enter" || e.key === ",") { e.preventDefault(); add(); } }} placeholder={n.tags.length ? "+ tag" : "+ Add tag"} className="w-20 bg-transparent text-xs outline-none placeholder:text-muted-foreground/60" />}
+    </div>
+  );
+}
+
 /** Quiet list: icon, name, location, edited. 48px rows, hairline dividers. */
 export function NodeRows({ nodes, showPath }: { nodes: N[]; showPath?: boolean }) {
   const ws = useWs();
@@ -78,7 +121,7 @@ export function NodeRows({ nodes, showPath }: { nodes: N[]; showPath?: boolean }
       {nodes.map((n) => (
         <li key={n.id}>
           <Link href={`/app/${n.id}`} className="group flex h-12 items-center gap-3 px-4 transition-colors hover:bg-accent/50">
-            <span className="text-muted-foreground group-hover:text-foreground">{n.type === "doc" ? <FileText size={16} /> : <Folder size={16} />}</span>
+            <span className="text-muted-foreground group-hover:text-foreground"><NodeIcon n={n} /></span>
             <span className="min-w-0 flex-1 truncate text-sm">{n.name}</span>
             {n.shared && <Users size={16} className="shrink-0 text-muted-foreground/50" />}
             {n.role !== "owner" && <span className="hidden shrink-0 text-xs text-muted-foreground sm:block">{n.role === "editor" ? "Can edit" : "View only"}</span>}
@@ -98,7 +141,7 @@ function NodeCards({ nodes }: { nodes: N[] }) {
       {nodes.map((n) => (
         <li key={n.id}>
           <Link href={`/app/${n.id}`} className="flex h-[92px] flex-col justify-between rounded-xl border bg-card p-4 transition-colors hover:border-brand/40">
-            <span className="flex items-center gap-2"><span className="truncate font-display text-lg leading-6">{n.name}</span>{n.shared && <Users size={14} className="shrink-0 text-muted-foreground/60" />}</span>
+            <span className="flex items-center gap-2"><NodeIcon n={n} size={18} /><span className="truncate font-display text-lg leading-6">{n.name}</span>{n.shared && <Users size={14} className="shrink-0 text-muted-foreground/60" />}</span>
             <span className="flex items-center justify-between text-xs text-muted-foreground"><span>{n.type === "folder" ? "Folder" : "Note"} · {ago(n.updatedAt)}</span>{n.role !== "owner" && <span>{n.role === "editor" ? "Can edit" : "View only"}</span>}</span>
           </Link>
         </li>
@@ -130,7 +173,9 @@ function FolderView({ n }: { n: N }) {
       <div className="mx-auto max-w-5xl px-4 pb-24 pt-8 sm:px-6 md:px-8 md:pt-12">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0 flex-1">
+            <IconPicker n={n} ed={ed} />
             <Inline value={n.name} disabled={!ed} onSave={(name) => name.trim() && ws.patch(n.id, { name })} className="font-display font-medium tracking-tight text-[32px] leading-10 md:text-[44px] md:leading-[52px]" placeholder="Folder name" selectIfDefault />
+            <TagBar n={n} ed={ed} />
         <Inline multiline value={n.description} disabled={!ed} onSave={(description) => ws.patch(n.id, { description })} className="mt-2 text-base leading-6 text-muted-foreground md:text-base" placeholder={ed ? "Add a description" : ""} />
           </div>
           {ed && <div className="flex gap-2"><Button variant="outline" onClick={() => ws.create("folder", n.id)}><FolderPlus size={16} />New folder</Button><Button onClick={() => ws.create("doc", n.id)}><FilePlus size={16} />New file</Button></div>}
@@ -147,9 +192,17 @@ function flatten(x: unknown, ws: ReturnType<typeof useWs>, md: boolean): unknown
   if (x && typeof x === "object") {
     const o = x as Record<string, unknown>;
     if (o.type === "wikilink") { const p = o.props as { target: string; title: string }; const t = ws.byId(p.target)?.name ?? p.title; return { type: "text", text: md ? `[[${t}]]` : t, styles: {} }; }
-    return Object.fromEntries(Object.entries(o).filter(([k]) => k !== "fontSize").map(([k, v]) => [k, flatten(v, ws, md)])); // exporters only know default styles
+    return Object.fromEntries(Object.entries(o).filter(([k]) => k !== "fontSize" && k !== "highlight").map(([k, v]) => [k, flatten(v, ws, md)])); // exporters only know default styles
   }
   return x;
+}
+
+/** Words in a document, nested blocks included (wiki links count as their title). */
+function wordsIn(blocks: any[]): number { // eslint-disable-line @typescript-eslint/no-explicit-any
+  return blocks.reduce((sum, b) => {
+    const text = Array.isArray(b.content) ? b.content.map((c: any) => c.text ?? c.props?.title ?? "").join("") : ""; // eslint-disable-line @typescript-eslint/no-explicit-any
+    return sum + (text.match(/\S+/g)?.length ?? 0) + wordsIn(b.children ?? []);
+  }, 0);
 }
 
 type OItem = { id: string; level: number; text: string };
@@ -213,9 +266,13 @@ function DocView({ n }: { n: N }) {
   const [peers, setPeers] = useState<Peer[]>([]);
   const [status, setStatus] = useState("connecting");
   const [outline, setOutline] = useState<OItem[]>([]);
+  const [words, setWords] = useState(0);
+  const [hist, setHist] = useState(false);
+  const unread = ws.inbox.some((m) => m.nodeId === n.id);
+  useEffect(() => { if (unread) call("/api/inbox", "POST", { nodeId: n.id }).then(ws.refresh).catch(() => {}); }, [unread]); // eslint-disable-line
   useEffect(() => {
     if (!h) return;
-    const upd = () => setOutline(outlineOf(h.editor.document));
+    const upd = () => { setOutline(outlineOf(h.editor.document)); setWords(wordsIn(h.editor.document)); };
     upd();
     return h.editor.onChange(upd);
   }, [h]);
@@ -265,18 +322,22 @@ function DocView({ n }: { n: N }) {
           <DropdownMenuTrigger asChild><IconBtn label="More"><MoreHorizontal size={16} /></IconBtn></DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-52">
             <DropdownMenuItem onClick={() => ws.patch(n.id, { starred: !n.starred })}><Star size={16} className="mr-2" />{n.starred ? "Unstar" : "Star"}</DropdownMenuItem>
+            {ed && h && <DropdownMenuItem onClick={() => setHist(true)}><History size={16} className="mr-2" />Version history</DropdownMenuItem>}
           </DropdownMenuContent>
         </DropdownMenu>
       </>}><Crumbs n={n} /></TopBar>
+      {h && ed && <HistorySheet id={n.id} h={h} open={hist} onClose={() => setHist(false)} />}
       {h ? <DocToolbar editor={h.editor} editable={ed} onExport={exportAs} /> : <div className="h-11 border-b" />}
       <div className="mx-auto max-w-[900px] px-4 pb-40 pt-6 sm:px-6 md:px-8 md:pt-8">
+        <IconPicker n={n} ed={ed} />
         <Inline value={n.name} disabled={!ed} onSave={(name) => name.trim() && ws.patch(n.id, { name })} className="font-display font-medium tracking-tight text-foreground text-[32px] leading-10 md:text-[44px] md:leading-[52px]" placeholder="Untitled" selectIfDefault />
+        <TagBar n={n} ed={ed} />
         {outline.length > 0 && (
           <nav aria-label="Outline" className="mt-4 space-y-1 border-l-2 border-brand/40 pl-4">
             {outline.map((o) => <button key={o.id} onClick={() => document.querySelector(`[data-id="${o.id}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" })} className={cn("block max-w-full truncate text-left text-sm text-muted-foreground transition-colors hover:text-brand", o.level === 2 && "pl-4", o.level === 3 && "pl-8")}>{o.text}</button>)}
           </nav>
         )}
-        <p className="mb-8 mt-5 flex items-center gap-2 text-sm text-muted-foreground"><span className={cn("size-1.5 rounded-full", status === "connected" ? "bg-brand" : "bg-[#f0b46a]")} />{status === "connected" ? (ed ? "Live" : "Live, view only") : "Connecting"} · Edited {ago(n.updatedAt)}{peers.length > 0 && ` · ${peers.map((p) => p.name).join(", ")} here`}</p>
+        <p className="mb-8 mt-5 flex items-center gap-2 text-sm text-muted-foreground"><span className={cn("size-1.5 rounded-full", status === "connected" ? "bg-brand" : "bg-[#f0b46a]")} />{status === "connected" ? (ed ? "Live" : "Live, view only") : "Connecting"} · {words.toLocaleString()} {words === 1 ? "word" : "words"} · {Math.max(1, Math.round(words / 200))} min read · Edited {ago(n.updatedAt)}{peers.length > 0 && ` · ${peers.map((p) => p.name).join(", ")} here`}</p>
         <Editor docId={n.id} user={ws.user} readOnly={!ed} onReady={setH} />
         <Backlinks id={n.id} />
       </div>
@@ -286,9 +347,12 @@ function DocView({ n }: { n: N }) {
 
 export function HomeView() {
   const ws = useWs();
-  const starred = ws.nodes.filter((n) => n.starred);
-  const recent = ws.nodes.filter((n) => n.type === "doc").sort(byRecent).slice(0, 8);
-  const sharedWithMe = ws.nodes.filter((n) => !n.parentId && n.role !== "owner");
+  const [tag, setTag] = useState<string | null>(null);
+  const tags = [...new Set(ws.nodes.flatMap((n) => n.tags))].sort();
+  const tagged = ws.nodes.filter((n) => !tag || n.tags.includes(tag));
+  const starred = tagged.filter((n) => n.starred);
+  const recent = tagged.filter((n) => n.type === "doc").sort(byRecent).slice(0, 8);
+  const sharedWithMe = tagged.filter((n) => !n.parentId && n.role !== "owner");
   const h = new Date().getHours();
   const hello = h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
   return (
@@ -299,13 +363,26 @@ export function HomeView() {
           <h1 className="font-medium tracking-tight text-[32px] leading-10 md:text-[44px] md:leading-[52px]">{hello}</h1>
           <div className="flex shrink-0 gap-2"><Button variant="outline" onClick={() => ws.create("folder", null)}><FolderPlus size={16} />New folder</Button><Button onClick={() => ws.create("doc", null)}><FilePlus size={16} />New file</Button></div>
         </div>
+        {ws.inbox.length > 0 && (
+          <section className="mt-10"><div className="mb-2 flex items-center justify-between"><h2 className="text-sm font-normal text-muted-foreground">Mentions</h2><button className="text-xs text-muted-foreground hover:text-foreground" onClick={() => call("/api/inbox", "POST", {}).then(ws.refresh)}>Mark all read</button></div>
+            <ul className="divide-y border-y">
+              {ws.inbox.map((m) => (
+                <li key={m.id}><Link href={`/app/${m.nodeId}`} className="flex items-center justify-between gap-4 py-3 transition-colors hover:text-brand">
+                  <span className="min-w-0 truncate"><b className="font-medium">{m.from}</b> mentioned you in <span className="font-display">{ws.byId(m.nodeId)?.name}</span></span>
+                  <span className="shrink-0 text-xs text-muted-foreground">{ago(m.createdAt)}</span>
+                </Link></li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {tags.length > 0 && <div className="mt-8 flex flex-wrap gap-1.5">{tags.map((t) => <button key={t} onClick={() => setTag(tag === t ? null : t)} className={cn("rounded-full px-2.5 py-0.5 text-xs transition-colors", tag === t ? "bg-primary text-primary-foreground" : "bg-accent text-muted-foreground hover:text-foreground")}>#{t}</button>)}</div>}
         {!ws.ready && <div className="mt-10 space-y-3"><Skeleton className="h-4 w-20" /><Skeleton className="h-16 w-full" /><Skeleton className="h-16 w-full" /><Skeleton className="h-16 w-full" /></div>}
         {([["Recent", recent], ["Starred", starred], ["Shared with me", sharedWithMe]] as const).map(([t, list]) => list.length > 0 && (
           <section key={t} className="mt-10"><h2 className="mb-2 text-sm font-normal text-muted-foreground">{t}</h2>
             <ul className="divide-y border-y">
               {list.map((n) => (
                 <li key={n.id}><Link href={`/app/${n.id}`} className="flex items-center justify-between gap-4 py-4 transition-colors hover:text-brand">
-                  <span className="min-w-0"><span className="block truncate font-display text-xl leading-6">{n.name}</span><span className="mt-0.5 block truncate text-sm text-muted-foreground">{n.role !== "owner" ? (n.role === "editor" ? "Can edit" : "View only") + " · " : ""}{n.parentId ? ws.byId(n.parentId)?.name + " · " : ""}Edited {ago(n.updatedAt)}</span></span>
+                  <span className="flex min-w-0 items-center gap-3">{n.icon && <NodeIcon n={n} size={22} />}<span className="min-w-0"><span className="block truncate font-display text-xl leading-6">{n.name}</span><span className="mt-0.5 block truncate text-sm text-muted-foreground">{n.role !== "owner" ? (n.role === "editor" ? "Can edit" : "View only") + " · " : ""}{n.parentId ? ws.byId(n.parentId)?.name + " · " : ""}Edited {ago(n.updatedAt)}</span></span></span>
                   {n.shared && <Users size={16} className="shrink-0 text-muted-foreground/60" />}
                 </Link></li>
               ))}
@@ -313,6 +390,42 @@ export function HomeView() {
           </section>
         ))}
         {ws.ready && !ws.nodes.length && <p className="mt-16 text-muted-foreground">Your workspace is empty. Make a folder to organize things, or start with a note.</p>}
+      </div>
+    </motion.div>
+  );
+}
+
+type T = { id: string; type: "folder" | "doc"; name: string; icon: string; deletedAt: string };
+
+/** Deleted items stay here for 30 days; restore puts the whole tree back. */
+export function TrashView() {
+  const ws = useWs();
+  const [items, setItems] = useState<T[] | null>(null);
+  const load = () => call<T[]>("/api/trash").then(setItems).catch(() => setItems([]));
+  useEffect(() => { load(); }, []);
+  const act = async (id: string, method: "POST" | "DELETE") => {
+    try { await call(`/api/trash/${id}`, method); toast(method === "POST" ? "Restored" : "Deleted forever"); await Promise.all([load(), ws.refresh()]); } catch (e) { toast.error((e as Error).message); }
+  };
+  return (
+    <motion.div {...fade}>
+      <TopBar />
+      <div className="mx-auto max-w-[620px] px-4 pb-24 pt-8 sm:px-6 md:px-0 md:pt-16">
+        <h1 className="font-medium tracking-tight text-[32px] leading-10 md:text-[44px] md:leading-[52px]">Trash</h1>
+        <p className="mt-2 text-sm text-muted-foreground">Items are deleted forever after 30 days.</p>
+        {!items && <Skeleton className="mt-10 h-16 w-full" />}
+        {items && !items.length && <p className="mt-10 text-muted-foreground">Trash is empty.</p>}
+        {items && items.length > 0 && (
+          <ul className="mt-10 divide-y border-y">
+            {items.map((n) => (
+              <li key={n.id} className="flex items-center gap-3 py-3">
+                <span className="text-muted-foreground"><NodeIcon n={n} /></span>
+                <span className="min-w-0 flex-1"><span className="block truncate">{n.name}</span><span className="text-xs text-muted-foreground">Deleted {ago(n.deletedAt)}</span></span>
+                <IconBtn label="Restore" onClick={() => act(n.id, "POST")}><Undo2 size={16} /></IconBtn>
+                <IconBtn label="Delete forever" className="hover:text-destructive" onClick={() => confirm(`Delete "${n.name}" forever?`) && act(n.id, "DELETE")}><Trash2 size={16} /></IconBtn>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     </motion.div>
   );

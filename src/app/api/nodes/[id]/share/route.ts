@@ -18,6 +18,7 @@ export const GET = api(async (_: Request, { params }: Ctx) => {
   const { node } = await owned((await params).id);
   const { invites } = db();
   return {
+    publicToken: node.publicToken ?? null,
     owner: await findUser(node.ownerId),
     members: await Promise.all(node.members.map(async (m) => ({ ...(await findUser(m.userId)), role: m.role }))),
     pending: (await invites.find({ nodeId: node._id, status: "pending", email: { $ne: "" } }).toArray()).map((i) => ({ token: i._id, email: i.email, role: i.role })),

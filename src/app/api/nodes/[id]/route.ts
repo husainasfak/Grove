@@ -19,6 +19,8 @@ export const PATCH = api(async (req: Request, { params }: Ctx) => {
   const set: Record<string, unknown> = { updatedAt: new Date() };
   if (typeof b.name === "string") set.name = b.name.trim().slice(0, 200) || node.name;
   if (typeof b.description === "string") set.description = b.description.slice(0, 1000);
+  if (Array.isArray(b.tags)) set.tags = [...new Set<string>(b.tags.map((t: unknown) => String(t).trim().toLowerCase().slice(0, 30)).filter(Boolean))].slice(0, 20);
+  if (typeof b.icon === "string") set.icon = b.icon.slice(0, 8);
   if ("parentId" in b) {
     const target = b.parentId ? await roleOf(u.id, b.parentId) : null;
     if (target && (target.node?.type !== "folder" || !can(target.role, "editor"))) return fail("Can't move there", 403);
@@ -36,7 +38,7 @@ export const DELETE = api(async (_: Request, { params }: Ctx) => {
   const { id } = await params;
   const { node, role } = await roleOf(u.id, id);
   if (!node || !role) return fail("Not found", 404);
-  const { nodes, ydocs, invites } = db();
+  const { nodes } = db();
   // Shared-in member (not owner) deleting their share root = leave.
   if (role !== "owner" && node.members.some((m) => m.userId === u.id)) {
     await nodes.updateOne({ _id: id }, { $pull: { members: { userId: u.id } } });
@@ -44,5 +46,5 @@ export const DELETE = api(async (_: Request, { params }: Ctx) => {
   }
   if (!can(role, "editor")) return fail("Read-only", 403);
   const ids = [id, ...(await descendants(id))];
-  await Promise.all([nodes.deleteMany({ _id: { $in: ids } }), ydocs.deleteMany({ _id: { $in: ids } }), invites.deleteMany({ nodeId: { $in: ids } })]);
+  await nodes.updateMany({ _id: { $in: ids }, deletedAt: { $exists: false } }, { $set: { deletedAt: new Date() } }); // trash; see /api/trash
 });

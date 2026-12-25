@@ -124,6 +124,15 @@ button:not(:disabled), [role="button"] { cursor: pointer; }
 .bn-block-content[data-content-type="heading"] { font-family: var(--font-space), system-ui; letter-spacing: -.02em; }
 .ProseMirror-yjs-cursor { border-left-width: 2px !important; border-right-width: 0 !important; margin-left: -1px; margin-right: -1px; }
 .ProseMirror-yjs-cursor > div { border-radius: 4px 4px 4px 0 !important; font: 500 11px var(--font-mona) !important; padding: 1px 6px !important; top: -1.5em !important; color: #10150a !important; }
+.bn-editor mark.hl { color: #1a1a1a; border-radius: 3px; padding: 0 2px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.bn-editor mark.hl[data-hl="yellow"] { background: #fde047; }
+.bn-editor mark.hl[data-hl="green"] { background: #86efac; }
+.bn-editor mark.hl[data-hl="blue"] { background: #7dd3fc; }
+.bn-editor mark.hl[data-hl="pink"] { background: #f9a8d4; }
+.bn-editor mark.hl[data-hl="orange"] { background: #fdba74; }
+.bn-editor mark.hl[data-hl="purple"] { background: #c4b5fd; }
+.mention { border-radius: 6px; background: color-mix(in srgb, var(--brand) 14%, transparent); color: var(--brand); padding: 0 4px; font-weight: 500; }
+.public-doc .bn-thread-mark { background: none !important; }
 .wikilink { display: inline-flex; align-items: center; gap: 4px; border-radius: 6px; background: color-mix(in srgb, var(--brand) 14%, transparent); color: var(--brand); padding: 0 6px; cursor: pointer; text-decoration: none; transition: background .15s; }
 .wikilink:hover { background: color-mix(in srgb, var(--brand) 26%, transparent); }
 .wikilink[data-missing="true"] { color: var(--muted-foreground); background: var(--muted); text-decoration: line-through; }

@@ -14,18 +14,24 @@ import { signOut } from "@/lib/auth-client";
 import { IconBtn, UserAvatar, call, toast } from "./ui";
 import { DeleteDialog, DetailsDialog, MoveDialog, Palette, ShareDialog } from "./dialogs";
 
-export type N = { id: string; type: "folder" | "doc"; name: string; description: string; parentId: string | null; role: "owner" | "editor" | "viewer"; starred: boolean; shared: boolean; updatedAt: string; createdAt: string };
+export type N = { id: string; type: "folder" | "doc"; name: string; description: string; parentId: string | null; role: "owner" | "editor" | "viewer"; starred: boolean; tags: string[]; icon: string; shared: boolean; updatedAt: string; createdAt: string };
+export type Mention = { id: string; nodeId: string; from: string; createdAt: string };
 export type U = { id: string; name: string; email: string; image?: string | null };
 type Dlg = { kind: "share" | "details" | "delete" | "move"; id: string } | null;
 
 type Ctx = {
-  user: U; nodes: N[]; links: [string, string][]; ready: boolean; byId: (id: string) => N | undefined; kids: (id: string | null) => N[];
+  user: U; nodes: N[]; links: [string, string][]; inbox: Mention[]; ready: boolean; byId: (id: string) => N | undefined; kids: (id: string | null) => N[];
   create: (type: "folder" | "doc", parentId: string | null) => Promise<void>;
-  patch: (id: string, p: Partial<Pick<N, "name" | "description" | "starred">> & { parentId?: string | null }) => Promise<void>;
+  patch: (id: string, p: Partial<Pick<N, "name" | "description" | "starred" | "tags" | "icon">> & { parentId?: string | null }) => Promise<void>;
   dialog: (d: Dlg) => void; palette: () => void; refresh: () => Promise<void>;
 };
 const C = createContext<Ctx>(null!);
 export const useWs = () => useContext(C);
+/** The note's emoji if it has one, else the default file/folder glyph. */
+export function NodeIcon({ n, size = 16, open }: { n: Pick<N, "type" | "icon">; size?: number; open?: boolean }) {
+  if (n.icon) return <span className="grid shrink-0 place-items-center leading-none" style={{ width: size, height: size, fontSize: size * 0.9 }}>{n.icon}</span>;
+  return n.type === "doc" ? <FileText size={size} /> : open ? <FolderOpen size={size} /> : <Folder size={size} />;
+}
 export const canEdit = (n?: N) => n?.role !== "viewer";
 
 const byRecent = (a: N, b: N) => +new Date(b.updatedAt) - +new Date(a.updatedAt);
@@ -37,12 +43,13 @@ export function Shell({ user, children }: { user: U; children: ReactNode }) {
   const router = useRouter();
   const [nodes, setNodes] = useState<N[]>([]);
   const [links, setLinks] = useState<[string, string][]>([]);
+  const [inbox, setInbox] = useState<Mention[]>([]);
   const [ready, setReady] = useState(false);
   const [dlg, dialog] = useState<Dlg>(null);
   const [pal, setPal] = useState(false);
 
   const refresh = useCallback(async () => {
-    try { const r = await call<{ nodes: N[]; links: [string, string][] }>("/api/nodes"); setNodes(r.nodes); setLinks(r.links); setReady(true); } catch {}
+    try { const r = await call<{ nodes: N[]; links: [string, string][]; inbox: Mention[] }>("/api/nodes"); setNodes(r.nodes); setLinks(r.links); setInbox(r.inbox); setReady(true); } catch {}
   }, []);
   useEffect(() => {
     refresh();
@@ -56,7 +63,7 @@ export function Shell({ user, children }: { user: U; children: ReactNode }) {
 
   const map = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
   const ctx: Ctx = useMemo(() => ({
-    user, nodes, links, ready, byId: (id) => map.get(id),
+    user, nodes, links, inbox, ready, byId: (id) => map.get(id),
     kids: (id) => nodes.filter((n) => n.parentId === id).sort(byName),
     async create(type, parentId) {
       try {
@@ -71,7 +78,7 @@ export function Shell({ user, children }: { user: U; children: ReactNode }) {
       await refresh();
     },
     dialog, palette: () => setPal(true), refresh,
-  }), [user, nodes, links, ready, map, refresh, router]);
+  }), [user, nodes, links, inbox, ready, map, refresh, router]);
 
   return (
     <C.Provider value={ctx}>
@@ -116,9 +123,10 @@ function AppSidebar() {
           <IconBtn label="New note" className="size-7" onClick={() => ws.create("doc", null)}><Plus /></IconBtn>
         </div>
         <SidebarMenu className="gap-0.5">
-          <SidebarMenuItem><SidebarMenuButton asChild isActive={path === "/app"} className="h-8 text-muted-foreground data-[active=true]:bg-transparent data-[active=true]:text-foreground"><Link href="/app">Home</Link></SidebarMenuButton></SidebarMenuItem>
+          <SidebarMenuItem><SidebarMenuButton asChild isActive={path === "/app"} className="h-8 text-muted-foreground data-[active=true]:bg-transparent data-[active=true]:text-foreground"><Link href="/app"><span className="flex-1">Home</span>{ws.inbox.length > 0 && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-brand px-1 text-xs font-medium text-background">{ws.inbox.length}</span>}</Link></SidebarMenuButton></SidebarMenuItem>
           <SidebarMenuItem><SidebarMenuButton onClick={() => { setOpenMobile(false); ws.palette(); }} className="h-8 text-muted-foreground"><span className="flex-1">Search</span><Kbd>Ctrl K</Kbd></SidebarMenuButton></SidebarMenuItem>
           <SidebarMenuItem><SidebarMenuButton asChild isActive={path === "/app/graph"} className="h-8 text-muted-foreground data-[active=true]:bg-transparent data-[active=true]:text-foreground"><Link href="/app/graph">Graph</Link></SidebarMenuButton></SidebarMenuItem>
+          <SidebarMenuItem><SidebarMenuButton asChild isActive={path === "/app/trash"} className="h-8 text-muted-foreground data-[active=true]:bg-transparent data-[active=true]:text-foreground"><Link href="/app/trash">Trash</Link></SidebarMenuButton></SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
       <SidebarContent className="gap-0 px-2 pb-2">
@@ -126,7 +134,7 @@ function AppSidebar() {
           <SidebarGroup className="px-2 py-2">
             <SidebarGroupLabel className="h-6 px-2 text-xs font-normal text-muted-foreground">Starred</SidebarGroupLabel>
             <SidebarGroupContent><SidebarMenu className="gap-0.5">
-              {starred.map((n) => <SidebarMenuItem key={n.id}><SidebarMenuButton asChild isActive={params.id === n.id} className="h-8 text-muted-foreground data-[active=true]:text-foreground"><Link href={`/app/${n.id}`}>{n.type === "doc" ? <FileText /> : <Folder />}<span>{n.name}</span></Link></SidebarMenuButton></SidebarMenuItem>)}
+              {starred.map((n) => <SidebarMenuItem key={n.id}><SidebarMenuButton asChild isActive={params.id === n.id} className="h-8 text-muted-foreground data-[active=true]:text-foreground"><Link href={`/app/${n.id}`}><NodeIcon n={n} /><span>{n.name}</span></Link></SidebarMenuButton></SidebarMenuItem>)}
             </SidebarMenu></SidebarGroupContent>
           </SidebarGroup>
         )}
@@ -209,7 +217,7 @@ function Row({ n, depth, dropTo }: { n: N; depth: number; dropTo: (p: string | n
           {isFolder && <ChevronRight size={16} className={cn("transition-transform duration-150", exp && "rotate-90")} />}
         </button>
         <Link href={`/app/${n.id}`} onClick={() => isFolder && toggle(true)} className={cn("flex min-w-0 flex-1 items-center gap-2", isActive ? "text-foreground" : "text-muted-foreground group-hover/row:text-foreground")} onDoubleClick={(e) => { if (ed) { e.preventDefault(); setEdit(true); } }}>
-          <span className="shrink-0">{isFolder ? exp ? <FolderOpen size={16} /> : <Folder size={16} /> : <FileText size={16} />}</span>
+          <span className="shrink-0"><NodeIcon n={n} open={exp} /></span>
           {edit ? (
             <input autoFocus defaultValue={n.name} className="min-w-0 flex-1 rounded bg-background px-1 text-foreground outline outline-1 outline-brand" onFocus={(e) => e.target.select()} onClick={(e) => e.preventDefault()}
               onBlur={(e) => { setEdit(false); e.target.value.trim() && e.target.value !== n.name && ws.patch(n.id, { name: e.target.value }); }}

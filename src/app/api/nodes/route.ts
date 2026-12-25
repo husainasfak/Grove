@@ -8,11 +8,13 @@ export const GET = api(async () => {
   const get = (i: string) => all.get(i);
   const nodes = [...all.values()].map((n) => ({
     id: n._id, type: n.type, name: n.name, description: n.description, parentId: all.has(n.parentId ?? "") ? n.parentId : null,
-    role: roleIn(get, u.id, n), starred: n.starredBy.includes(u.id), shared: n.members.length > 0, updatedAt: n.updatedAt, createdAt: n.createdAt,
+    role: roleIn(get, u.id, n), starred: n.starredBy.includes(u.id), tags: n.tags ?? [], icon: n.icon ?? "", shared: n.members.length > 0, updatedAt: n.updatedAt, createdAt: n.createdAt,
   }));
   const rows = await db().ydocs.find({ _id: { $in: nodes.filter((n) => n.type === "doc").map((n) => n.id) } }, { projection: { links: 1 } }).toArray();
   const links = rows.flatMap((r) => (r.links ?? []).filter((t) => all.has(t)).map((t) => [r._id, t]));
-  return { user: u, nodes, links };
+  const inbox = (await db().notifications.find({ userId: u.id, read: false }).sort({ createdAt: -1 }).limit(50).toArray()).filter((n) => all.has(n.nodeId))
+    .map((n) => ({ id: n._id, nodeId: n.nodeId, from: n.fromName, createdAt: n.createdAt }));
+  return { user: u, nodes, links, inbox };
 });
 
 export const POST = api(async (req: Request) => {

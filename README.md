@@ -1,6 +1,6 @@
 # Grove
 
-Collaborative notes: nested folders, BlockNote editor (`/` menu, `[[wiki links]]`), backlinks + graph view, live cursors, email invites, PDF/Markdown export, Ctrl/Cmd+K search, drag-to-move, stars. UI is shadcn/ui, mobile responsive.
+Collaborative notes: nested folders, BlockNote editor (`/` menu, `[[wiki links]]`), backlinks + graph view, live cursors, email invites, PDF/Markdown export, Ctrl/Cmd+K search, drag-to-move, stars, trash (30 days), tags, page icons, marker highlights, inline comments, @mentions (inbox + email), version history, public read-only links (`/p/<token>`). UI is shadcn/ui, mobile responsive.
 
 Auth: better-auth + Google (same setup as law-blog). Stack: Next.js 16, React 19, TypeScript, Tailwind 4, MongoDB, BlockNote + Yjs + Hocuspocus, Resend, Motion.
 

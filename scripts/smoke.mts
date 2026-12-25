@@ -58,6 +58,32 @@ assert.ok(bn.every((n) => n.role === "editor"));
 assert.equal((await b.req(`/api/invites/${token}`, "POST", { accept: true })).status, 404);
 step("invite → join; access inherited by sub-folders; token single-use");
 
+// mentions, version history, public read-only link
+const people = (await a.req(`/api/nodes/${doc}/people`)).data as { userId: string; email: string }[];
+const bid = people.find((p) => p.email === b.email)!.userId; assert.equal(people.length, 2);
+assert.equal((await v.req(`/api/nodes/${doc}/people`)).status, 404);
+await a.req(`/api/nodes/${doc}/mention`, "POST", { userId: bid }); await a.req(`/api/nodes/${doc}/mention`, "POST", { userId: bid });
+assert.equal((await b.req("/api/nodes")).data.inbox.length, 1, "one ping per note");
+await a.req(`/api/nodes/${doc}/mention`, "POST", { userId: (await v.req("/api/nodes")).data.user.id });
+assert.equal((await v.req("/api/nodes")).data.inbox.length, 0, "no ping for someone without access");
+await b.req("/api/inbox", "POST", { nodeId: doc }); assert.equal((await b.req("/api/nodes")).data.inbox.length, 0);
+step("@mention → inbox (deduped, access-checked, mark read)");
+const st = Buffer.from(Y.encodeStateAsUpdate(new Y.Doc())).toString("base64");
+assert.equal((await a.req(`/api/nodes/${doc}/versions`, "POST", { state: st, label: "v1", text: "hello" })).status, 200);
+const vl = (await a.req(`/api/nodes/${doc}/versions`)).data; assert.equal(vl.length, 1); assert.equal(vl[0].label, "v1");
+assert.equal((await a.req(`/api/nodes/${doc}/versions?v=${vl[0].id}`)).data.state, st);
+assert.equal((await v.req(`/api/nodes/${doc}/versions`)).status, 404);
+step("version history: save, list, fetch; outsiders blocked");
+const asPublic = (tok: string) => new Promise<string>((res) => { const p: HocuspocusProvider = new HocuspocusProvider({ url: B.replace("http", "ws") + "/collab", name: doc, document: new Y.Doc(), token: tok, WebSocketPolyfill: WebSocket as never, onAuthenticated: ({ scope }: { scope: string }) => { res(scope); p.destroy(); }, onAuthenticationFailed: () => { res("denied"); p.destroy(); } }); });
+assert.equal((await b.req(`/api/nodes/${doc}/public`, "POST")).status, 403);
+const ptok = (await a.req(`/api/nodes/${doc}/public`, "POST")).data.publicToken;
+assert.equal((await a.req(`/api/nodes/${doc}/share`)).data.publicToken, ptok);
+assert.equal(await asPublic("public:" + ptok), "readonly"); assert.equal(await asPublic("public:wrong"), "denied");
+assert.equal((await fetch(`${B}/p/${ptok}`)).status, 200);
+await a.req(`/api/nodes/${doc}/public`, "DELETE");
+assert.equal(await asPublic("public:" + ptok), "denied"); assert.equal((await fetch(`${B}/p/${ptok}`)).status, 404);
+step("public link: read-only for token holders, revoked when turned off");
+
 // open invite link: reusable by many, role respected, can be turned off
 const ol = await a.req(`/api/nodes/${ids[2]}/share`, "POST", { link: true, role: "viewer" });
 assert.equal(ol.status, 200); const olTok = ol.data.link.split("/invite/")[1];
@@ -137,5 +163,13 @@ await b.req(`/api/nodes/${ids[1]}`, "DELETE"); // bob is member of root-of-share
 assert.equal((await b.nodes()).length, 0); assert.ok((await a.nodes()).some((n) => n.id === ids[1]));
 await a.req(`/api/nodes/${ids[0]}`, "DELETE");
 assert.deepEqual((await a.nodes()).map((n) => n.name).sort(), ["Deep note", "Top"]);
-step("member leave; cascade delete");
+step("member leave; cascade delete (to trash)");
+const tr = (await a.req("/api/trash")).data; assert.equal(tr.length, 1); assert.equal(tr[0].name, "Renamed");
+assert.equal((await a.req(`/api/trash/${tr[0].id}`, "POST")).status, 200);
+assert.ok((await a.nodes()).length > 2 && (await a.nodes()).some((n) => n.id === tr[0].id));
+await a.req(`/api/nodes/${tr[0].id}`, "PATCH", { tags: [" Work ", "work", "x"], icon: "📝" });
+const t0 = (await a.nodes()).find((n) => n.id === tr[0].id); assert.deepEqual(t0.tags, ["work", "x"]); assert.equal(t0.icon, "📝");
+await a.req(`/api/nodes/${tr[0].id}`, "DELETE");
+assert.equal((await a.req(`/api/trash/${tr[0].id}`, "DELETE")).status, 200); assert.equal((await a.req("/api/trash")).data.length, 0);
+step("trash: restore, tags, icon, delete forever");
 console.log("\nALL PASSED"); process.exit(0);
