@@ -1,4 +1,5 @@
 import { db, type NodeDoc, type Role } from "./db";
+import { store } from "./study/store";
 
 const rank: Record<Role, number> = { viewer: 1, editor: 2, owner: 3 };
 export const can = (role: Role | null, need: Role) => !!role && rank[role] >= rank[need];
@@ -49,8 +50,9 @@ export async function accessible(uid: string) {
 /** Permanently remove nodes and everything that hangs off them. */
 export async function hardDelete(ids: string[]) {
   const { nodes, ydocs, invites, versions, notifications } = db();
+  const { cards, summaries } = store();
   const all = [...new Set([...ids, ...(await Promise.all(ids.map(descendants))).flat()])];
-  await Promise.all([nodes.deleteMany({ _id: { $in: all } }), ydocs.deleteMany({ _id: { $in: all } }), invites.deleteMany({ nodeId: { $in: all } }), versions.deleteMany({ nodeId: { $in: all } }), notifications.deleteMany({ nodeId: { $in: all } })]);
+  await Promise.all([nodes.deleteMany({ _id: { $in: all } }), ydocs.deleteMany({ _id: { $in: all } }), invites.deleteMany({ nodeId: { $in: all } }), versions.deleteMany({ nodeId: { $in: all } }), notifications.deleteMany({ nodeId: { $in: all } }), cards.deleteMany({ nodeId: { $in: all } }), summaries.deleteMany({ _id: { $in: all } })]);
 }
 
 /** Everyone who can open a node: owner and members of it and of every ancestor. */

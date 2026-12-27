@@ -17,6 +17,7 @@ import { IconBtn, UserAvatar, ago, call, toast } from "./ui";
 import { NodeIcon, byRecent, canEdit, useWs, type N } from "./shell";
 import { TopBar } from "./topbar";
 import { DocToolbar } from "./doc-toolbar";
+import { Study } from "./study/panel";
 import type { Handle } from "./editor";
 
 const Editor = dynamic(() => import("./editor"), { ssr: false, loading: () => <div className="space-y-3 pt-2"><Skeleton className="h-4 w-2/3" /><Skeleton className="h-4 w-1/2" /></div> });
@@ -199,14 +200,6 @@ function flatten(x: unknown, ws: ReturnType<typeof useWs>, md: boolean): unknown
   return x;
 }
 
-/** Words in a document, nested blocks included (wiki links count as their title). */
-function wordsIn(blocks: any[]): number { // eslint-disable-line @typescript-eslint/no-explicit-any
-  return blocks.reduce((sum, b) => {
-    const text = Array.isArray(b.content) ? b.content.map((c: any) => c.text ?? c.props?.title ?? "").join("") : ""; // eslint-disable-line @typescript-eslint/no-explicit-any
-    return sum + (text.match(/\S+/g)?.length ?? 0) + wordsIn(b.children ?? []);
-  }, 0);
-}
-
 type OItem = { id: string; level: number; text: string };
 /** H1–H3 of a document, in order (nested blocks included). */
 function outlineOf(blocks: unknown[]): OItem[] {
@@ -289,9 +282,7 @@ function DocView({ n }: { n: N }) {
   const ed = canEdit(n);
   const [h, setH] = useState<Handle | null>(null);
   const [peers, setPeers] = useState<Peer[]>([]);
-  const [status, setStatus] = useState("connecting");
   const [outline, setOutline] = useState<OItem[]>([]);
-  const [words, setWords] = useState(0);
   const [hist, setHist] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => { // broadcast my mouse pointer (relative to the note column) while it's over this page
@@ -309,7 +300,7 @@ function DocView({ n }: { n: N }) {
   useEffect(() => { if (unread) call("/api/inbox", "POST", { nodeId: n.id }).then(ws.refresh).catch(() => {}); }, [unread]); // eslint-disable-line
   useEffect(() => {
     if (!h) return;
-    const upd = () => { setOutline(outlineOf(h.editor.document)); setWords(wordsIn(h.editor.document)); };
+    const upd = () => { setOutline(outlineOf(h.editor.document)); };
     upd();
     return h.editor.onChange(upd);
   }, [h]);
@@ -318,9 +309,8 @@ function DocView({ n }: { n: N }) {
     if (!h) return;
     const { awareness } = h.provider;
     const sync = () => setPeers([...awareness!.getStates()].filter(([id, s]) => id !== awareness!.clientID && s.user).map(([id, s]) => ({ id, ...(s.user as Omit<Peer, "id">) })));
-    const st = ({ status }: { status: string }) => setStatus(status);
-    awareness!.on("change", sync); h.provider.on("status", st); sync();
-    return () => { awareness!.off("change", sync); h.provider.off("status", st); };
+    awareness!.on("change", sync); sync();
+    return () => { awareness!.off("change", sync); };
   }, [h]);
 
   const save = (blob: Blob, ext: string) => {
@@ -353,8 +343,8 @@ function DocView({ n }: { n: N }) {
   return (
     <motion.div {...fade}>
       <TopBar right={<>
-        <span className="mr-2 flex min-w-0 items-center gap-2 text-xs text-muted-foreground"><span className={cn("size-1.5 shrink-0 rounded-full", status === "connected" ? "bg-brand" : "bg-[#f0b46a]")} /><span className="shrink-0">{status === "connected" ? (ed ? "Live" : "Live, view only") : "Connecting"}</span><span className="hidden max-w-[30vw] truncate lg:inline">· {words.toLocaleString()} {words === 1 ? "word" : "words"} · {Math.max(1, Math.round(words / 200))} min read · Edited {ago(n.updatedAt)}{peers.length > 0 && ` · ${peers.map((p) => p.name).join(", ")} here`}</span></span>
         <Presence me={ws.user} peers={peers} />
+        <Study key={n.id} id={n.id} />
         <ShareBtn n={n} />
         <DropdownMenu>
           <DropdownMenuTrigger asChild><IconBtn label="More"><MoreHorizontal size={16} /></IconBtn></DropdownMenuTrigger>
