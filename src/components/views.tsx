@@ -3,11 +3,11 @@ import { motion } from "motion/react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { Fragment, useEffect, useRef, useState } from "react";
-import { Download, FilePlus, FolderPlus, History, Upload, Link2, MoreHorizontal, Share2, SmilePlus, Star, Trash2, Undo2, Users, X } from "lucide-react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { ChevronDown, Download, FileCode, FileText, FilePlus, FolderPlus, History, Upload, Link2, MoreHorizontal, Share2, SmilePlus, Star, Trash2, Undo2, Users, X } from "lucide-react";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -34,7 +34,7 @@ export function Node() {
   useEffect(() => { setWaited(false); const t = setTimeout(() => setWaited(true), 1500); return () => clearTimeout(t); }, [id]);
   if (!n) return waited && ws.ready ? (
     <><TopBar /><div className="px-6 pt-24 text-center"><h1 className="text-2xl">Not found</h1><p className="mt-2 text-muted-foreground">This item doesn&apos;t exist or you don&apos;t have access.</p><Button asChild variant="outline" className="mt-6"><Link href="/app">Go home</Link></Button></div></>
-  ) : <><TopBar /><div className="mx-auto max-w-[900px] space-y-4 px-6 pt-16 md:px-8"><Skeleton className="h-11 w-1/2" /><Skeleton className="h-4 w-1/4" /><Skeleton className="mt-8 h-4 w-full" /><Skeleton className="h-4 w-5/6" /><Skeleton className="h-4 w-2/3" /></div></>;
+  ) : <><TopBar loading /><div className="mx-auto max-w-[900px] space-y-4 px-6 pt-16 md:px-8"><Skeleton className="h-11 w-1/2" /><Skeleton className="h-4 w-1/4" /><Skeleton className="mt-8 h-4 w-full" /><Skeleton className="h-4 w-5/6" /><Skeleton className="h-4 w-2/3" /></div></>;
   return n.type === "folder" ? <FolderView key={n.id} n={n} /> : <DocView key={n.id} n={n} />;
 }
 
@@ -153,9 +153,33 @@ function NodeCards({ nodes }: { nodes: N[] }) {
   );
 }
 
-function ShareBtn({ n }: { n: N }) {
+/** Share and download in one place. With nothing to download (folders) it's a plain Share button. */
+function ShareBtn({ n, onExport }: { n: N; onExport?: (k: "pdf" | "md") => void }) {
   const ws = useWs();
-  return n.role === "owner" ? <Button size="sm" onClick={() => ws.dialog({ kind: "share", id: n.id })}><Share2 size={16} /><span className="hidden sm:inline">Share</span></Button> : null;
+  const share = n.role === "owner" ? () => ws.dialog({ kind: "share", id: n.id }) : null;
+  if (!onExport) return share ? <Button size="sm" onClick={share}><Share2 size={16} /><span className="hidden sm:inline">Share</span></Button> : null;
+  const item = (icon: ReactNode, title: string, hint: string, onClick: () => void) => (
+    <DropdownMenuItem onClick={onClick} className="cursor-pointer gap-3 rounded-lg p-2">
+      <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-brand/10 text-brand">{icon}</span>
+      <span className="min-w-0"><span className="block text-sm font-medium">{title}</span><span className="block text-xs text-muted-foreground">{hint}</span></span>
+    </DropdownMenuItem>
+  );
+  const label = share ? "Share & Download" : "Download";
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button size="sm" aria-label={label} className="group rounded-full">
+          {share ? <Share2 size={16} /> : <Download size={16} />}<span className="hidden sm:inline">{label}</span>
+          <ChevronDown size={14} className="hidden transition-transform group-data-[state=open]:rotate-180 sm:block" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" sideOffset={8} className="w-72 p-1.5">
+        {share && <>{item(<Users size={18} />, "Share with people", "Invite others or copy a link", share)}<DropdownMenuSeparator /></>}
+        {item(<FileText size={18} />, "Download as PDF", "Best for printing and sending", () => onExport("pdf"))}
+        {item(<FileCode size={18} />, "Download as Markdown", "Editable plain-text file", () => onExport("md"))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
 }
 
 function FolderView({ n }: { n: N }) {
@@ -183,7 +207,7 @@ function FolderView({ n }: { n: N }) {
           </div>
           {ed && <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => ws.dialog({ kind: "import", id: n.id })}><Upload size={16} />Import</Button><Button variant="outline" onClick={() => ws.create("folder", n.id)}><FolderPlus size={16} />New folder</Button><Button onClick={() => ws.create("doc", n.id)}><FilePlus size={16} />New file</Button></div>}
         </div>
-        <div className="mt-10">{kids.length ? <NodeCards nodes={kids} /> : <div className="rounded-xl border border-dashed border-brand/40 py-14 text-center"><p className="text-sm text-muted-foreground">Nothing planted here yet</p>{ed && <Button className="mt-4" onClick={() => ws.create("doc", n.id)}>New file</Button>}</div>}</div>
+        <div className="mt-10">{kids.length ? <NodeCards nodes={kids} /> : <div className="rounded-[14px] border-[1.5px] border-dashed border-brand/35 px-4 py-14 text-center"><p className="text-sm text-muted-foreground">Nothing planted here yet</p>{ed && <Button className="mt-4" onClick={() => ws.create("doc", n.id)}>New file</Button>}</div>}</div>
       </div>
     </motion.div>
   );
@@ -194,10 +218,23 @@ function flatten(x: unknown, ws: ReturnType<typeof useWs>, md: boolean): unknown
   if (Array.isArray(x)) return x.map((i) => flatten(i, ws, md));
   if (x && typeof x === "object") {
     const o = x as Record<string, unknown>;
+    if (o.type === "task") { // exporters only know default blocks: a task becomes a checklist item with its date
+      const p = o.props as { done: boolean; day: string };
+      const text = p.day ? [{ type: "text", text: ` (${p.day})`, styles: {} }] : [];
+      return { ...o, type: "checkListItem", props: { checked: p.done }, content: [...(flatten(o.content, ws, md) as unknown[]), ...text], children: flatten(o.children, ws, md) };
+    }
     if (o.type === "wikilink") { const p = o.props as { target: string; title: string }; const t = ws.byId(p.target)?.name ?? p.title; return { type: "text", text: md ? `[[${t}]]` : t, styles: {} }; }
     return Object.fromEntries(Object.entries(o).filter(([k]) => k !== "fontSize" && k !== "highlight").map(([k, v]) => [k, flatten(v, ws, md)])); // exporters only know default styles
   }
   return x;
+}
+
+/** Words in a document, nested blocks included (wiki links count as their title). */
+function wordsIn(blocks: any[]): number { // eslint-disable-line @typescript-eslint/no-explicit-any
+  return blocks.reduce((sum, b) => {
+    const text = Array.isArray(b.content) ? b.content.map((c: any) => c.text ?? c.props?.title ?? "").join("") : ""; // eslint-disable-line @typescript-eslint/no-explicit-any
+    return sum + (text.match(/\S+/g)?.length ?? 0) + wordsIn(b.children ?? []);
+  }, 0);
 }
 
 type OItem = { id: string; level: number; text: string };
@@ -281,8 +318,28 @@ function DocView({ n }: { n: N }) {
   const ws = useWs();
   const ed = canEdit(n);
   const [h, setH] = useState<Handle | null>(null);
+  const [synced, setSynced] = useState(false);
+  useEffect(() => { // the editor mounts before the note arrives, so wait for the first sync
+    if (!h) return setSynced(false);
+    const on = () => setSynced(true);
+    setSynced(h.provider.isSynced); h.provider.on("synced", on);
+    return () => { h.provider.off("synced", on); };
+  }, [h]);
+  useEffect(() => { // a copied block link (…#blockId): scroll to that block and flash it
+    if (!synced) return;
+    const go = () => {
+      const el = location.hash && document.querySelector(`.bn-editor [data-id="${CSS.escape(location.hash.slice(1))}"]`);
+      if (!el) return;
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      el.animate([{ background: "color-mix(in srgb, var(--brand) 25%, transparent)" }, { background: "transparent" }], { duration: 1800 });
+    };
+    const t = setTimeout(go, 100); // the editor is unhidden on this same render
+    addEventListener("hashchange", go);
+    return () => { clearTimeout(t); removeEventListener("hashchange", go); };
+  }, [synced]);
   const [peers, setPeers] = useState<Peer[]>([]);
   const [outline, setOutline] = useState<OItem[]>([]);
+  const [words, setWords] = useState(0);
   const [hist, setHist] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => { // broadcast my mouse pointer (relative to the note column) while it's over this page
@@ -300,7 +357,7 @@ function DocView({ n }: { n: N }) {
   useEffect(() => { if (unread) call("/api/inbox", "POST", { nodeId: n.id }).then(ws.refresh).catch(() => {}); }, [unread]); // eslint-disable-line
   useEffect(() => {
     if (!h) return;
-    const upd = () => { setOutline(outlineOf(h.editor.document)); };
+    const upd = () => { setOutline(outlineOf(h.editor.document)); setWords(wordsIn(h.editor.document)); };
     upd();
     return h.editor.onChange(upd);
   }, [h]);
@@ -342,22 +399,21 @@ function DocView({ n }: { n: N }) {
 
   return (
     <motion.div {...fade}>
-      <TopBar right={<>
+      <TopBar loading={!synced} right={<>
+        <span className="mr-2 hidden shrink-0 text-xs text-muted-foreground md:inline">{words.toLocaleString()} {words === 1 ? "word" : "words"} · {Math.max(1, Math.round(words / 200))} min read</span>
         <Presence me={ws.user} peers={peers} />
         <Study key={n.id} id={n.id} />
-        <ShareBtn n={n} />
+        <ShareBtn n={n} onExport={exportAs} />
         <DropdownMenu>
           <DropdownMenuTrigger asChild><IconBtn label="More"><MoreHorizontal size={16} /></IconBtn></DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-52">
             <DropdownMenuItem onClick={() => ws.patch(n.id, { starred: !n.starred })}><Star size={16} className="mr-2" />{n.starred ? "Unstar" : "Star"}</DropdownMenuItem>
-            <DropdownMenuItem className="sm:hidden" onClick={() => exportAs("pdf")}><Download size={16} className="mr-2" />Download PDF</DropdownMenuItem>
-            <DropdownMenuItem className="sm:hidden" onClick={() => exportAs("md")}><Download size={16} className="mr-2" />Download Markdown</DropdownMenuItem>
             {ed && h && <DropdownMenuItem onClick={() => setHist(true)}><History size={16} className="mr-2" />Version history</DropdownMenuItem>}
           </DropdownMenuContent>
         </DropdownMenu>
       </>}><Crumbs n={n} /></TopBar>
       {h && ed && <HistorySheet id={n.id} h={h} open={hist} onClose={() => setHist(false)} />}
-      {h ? <DocToolbar editor={h.editor} editable={ed} onExport={exportAs} /> : <div className="h-11 border-b" />}
+      {ed && (h ? <DocToolbar editor={h.editor} editable /> : <div className="h-11 border-b" />)}
       <div ref={box} className="relative mx-auto max-w-[900px] px-4 pb-40 pt-6 sm:px-6 md:px-8 md:pt-8">
         {h && <Pointers h={h} />}
         <IconPicker n={n} ed={ed} />

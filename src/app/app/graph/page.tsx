@@ -1,5 +1,5 @@
-import { GraphView } from "@/components/graph";
+import { Lens } from "@/components/lens";
 
 export default function Page() {
-  return <div className="h-full"><GraphView /></div>;
+  return <div className="h-full"><Lens /></div>;
 }

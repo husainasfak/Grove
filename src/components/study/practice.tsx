@@ -46,27 +46,40 @@ export function Practice({ id }: { id: string }) {
   };
 
   return (
-    <div className="space-y-4 p-0.5">
+    <div className="space-y-4 p-0.5 md:grid md:h-full md:grid-cols-[17rem_minmax(0,1fr)] md:gap-6 md:space-y-0">
+      <div className="space-y-3 md:min-h-0 md:overflow-y-auto md:p-0.5">
       <fieldset>
-        <legend className="mb-2 text-sm font-medium">What kind of practice do you need?</legend>
-        <div className="grid grid-cols-4 gap-2">{CARD_TYPES.map((t) => {
+        <legend className="mb-2 text-sm font-medium">Practice type</legend>
+        <div className="grid grid-cols-2 gap-2 md:grid-cols-1">{CARD_TYPES.map((t) => {
           const [label, hint, Icon] = kinds[t];
           return (
-            <Button key={t} variant="outline" aria-pressed={t === type} onClick={() => setType(t)} className={cn("h-auto flex-col items-center justify-start gap-1.5 whitespace-normal rounded-2xl px-1 py-3 text-center sm:px-2 transition-transform hover:-translate-y-0.5", t === type && "border-brand bg-brand/10 ring-1 ring-brand hover:bg-brand/15")}>
-              <Icon className={cn("!size-5", t === type ? "text-brand" : "text-muted-foreground")} />
-              <span className="text-xs font-medium leading-4 sm:text-sm">{label}</span>
-              <span className="hidden text-xs font-normal text-muted-foreground sm:block">{hint}</span>
+            <Button key={t} variant="outline" aria-pressed={t === type} onClick={() => setType(t)} className={cn("h-auto justify-start gap-3 whitespace-normal rounded-xl border-border bg-card p-2 text-left hover:border-brand/50 hover:bg-brand/5 hover:text-foreground", t === type && "border-brand/60 bg-brand/10 hover:border-brand/60 hover:bg-brand/10")}>
+              <span className={cn("grid size-9 shrink-0 place-items-center rounded-lg transition-colors", t === type ? "bg-brand/15 text-brand" : "bg-muted text-muted-foreground")}><Icon className="!size-5" /></span>
+              <span className="min-w-0">
+                <span className="block text-sm font-medium leading-5">{label}</span>
+                <span className="block text-xs font-normal leading-4 text-muted-foreground">{hint}</span>
+              </span>
             </Button>
           );
         })}</div>
       </fieldset>
       <div className="flex items-center justify-between gap-3">
-        <span id="study-count" className="text-sm font-medium">How many questions?</span>
-        <div role="group" aria-labelledby="study-count" className="flex gap-1 rounded-full border bg-card p-1">{[3, 5, 10].map((n) => <Button key={n} size="sm" variant={n === count ? "default" : "ghost"} aria-pressed={n === count} onClick={() => setCount(n)} className="h-8 w-11 rounded-full">{n}</Button>)}</div>
+        <span id="study-count" className="text-sm font-medium">Questions</span>
+        <div role="group" aria-labelledby="study-count" className="flex gap-1 rounded-full bg-muted p-1">{[3, 5, 10].map((n) => <Button key={n} size="sm" variant="ghost" aria-pressed={n === count} onClick={() => setCount(n)} className={cn("h-8 w-11 rounded-full hover:bg-foreground/10", n === count ? "bg-foreground/10 text-foreground" : "text-muted-foreground")}>{n}</Button>)}</div>
       </div>
-      <Button size="lg" className="w-full rounded-full" disabled={busy} onClick={start}>{busy ? <><Loader2 className="animate-spin" />Writing questions…</> : <><Sparkles />{shown.length ? "Generate again" : "Start"}</>}</Button>
+      <Button size="lg" variant={shown.length && !finished ? "outline" : "default"} className="w-full rounded-full" disabled={busy} onClick={start}>{busy ? <><Loader2 className="animate-spin" />Writing questions…</> : <><Sparkles />{shown.length ? "Generate again" : "Start"}</>}</Button>
+      </div>
 
-      {shown.length > 0 && <div className="sticky top-0 z-10 space-y-1.5 bg-background py-2" role="status">
+      <div className="space-y-4 md:min-h-0 md:overflow-y-auto md:pr-2">
+      {!shown.length && <div className="grid min-h-48 place-items-center rounded-2xl border border-dashed p-6 text-center md:h-full">
+        <div>
+          {busy ? <Loader2 className="mx-auto size-8 animate-spin text-brand" /> : <Sparkles className="mx-auto size-8 text-brand" />}
+          <p className="mt-3 font-display text-lg">{busy ? "Writing questions…" : "Your questions appear here"}</p>
+          <p className="mt-1 text-sm text-muted-foreground">Pick a type and how many, then press Start.</p>
+        </div>
+      </div>}
+
+      {shown.length > 0 && <div className="sticky top-0 z-10 space-y-1.5 bg-background pb-2" role="status">
         <div className="flex items-center justify-between text-sm">
           <span className="text-muted-foreground">{done} of {shown.length} answered</span>
           <span className="font-medium text-brand">{right} correct</span>
@@ -82,6 +95,7 @@ export function Practice({ id }: { id: string }) {
         <p className="mt-2 font-display text-2xl">{right} / {shown.length}</p>
         <p className="text-sm text-muted-foreground">{right === shown.length ? "All correct. Brilliant!" : right * 2 >= shown.length ? "Nice work. The missed ones will come back." : "Keep going. The missed ones will come back."}</p>
       </motion.div>}
+      </div>
     </div>
   );
 }

@@ -1,15 +1,15 @@
 "use client";
 import { useEffect, useReducer, useState } from "react";
 import { CommentsExtension } from "@blocknote/core/comments";
-import { AlignCenter, AlignLeft, AlignRight, Bold, CheckSquare, Download, Highlighter, Italic, Link2, List, ListOrdered, MessageSquarePlus, Minus, Plus, Redo2, Strikethrough, Underline, Undo2 } from "lucide-react";
+import { AlignCenter, AlignLeft, AlignRight, Bold, CheckSquare, Highlighter, Italic, Link2, List, ListOrdered, MessageSquarePlus, Minus, Plus, Redo2, SquareCheckBig, Strikethrough, Underline, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
 import { IconBtn } from "./ui";
+import { day } from "./blocks/task";
 import type { Handle } from "./editor";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -18,7 +18,7 @@ type Ed = Handle["editor"] & Record<string, any>;
 const SIZES = [["0.75em", "0.75x"], ["1em", "1x"], ["1.25em", "1.25x"], ["1.5em", "1.5x"], ["2em", "2x"], ["2.5em", "2.5x"], ["3em", "3x"], ["4em", "4x"]];
 // BlockNote's color names -> swatch (dark theme values)
 const COLORS: [string, string][] = [["default", "var(--foreground)"], ["gray", "#9b9a97"], ["brown", "#a27763"], ["red", "#e5605a"], ["orange", "#e8913a"], ["yellow", "#e0b84a"], ["green", "#c6e68a"], ["blue", "#5b9bd5"], ["purple", "#b8a4f5"], ["pink", "#e07bb0"]];
-const BLOCKS: [string, string, any?][] = [["paragraph", "Normal text"], ["heading:1", "Heading 1"], ["heading:2", "Heading 2"], ["heading:3", "Heading 3"], ["bulletListItem", "Bulleted list"], ["numberedListItem", "Numbered list"], ["checkListItem", "Checklist"], ["quote", "Quote"], ["codeBlock", "Code"]];
+export const BLOCKS: [string, string, any?][] = [["paragraph", "Normal text"], ["heading:1", "Heading 1"], ["heading:2", "Heading 2"], ["heading:3", "Heading 3"], ["bulletListItem", "Bulleted list"], ["numberedListItem", "Numbered list"], ["checkListItem", "Checklist"], ["task", "Task"], ["quote", "Quote"], ["codeBlock", "Code"]];
 
 // marker-pen colors (the CSS for [data-hl] lives in globals.css)
 export const HIGHLIGHTS: [string, string][] = [["yellow", "#fde047"], ["green", "#86efac"], ["blue", "#7dd3fc"], ["pink", "#f9a8d4"], ["orange", "#fdba74"], ["purple", "#c4b5fd"]];
@@ -37,7 +37,7 @@ function Swatches({ kind, ed, active }: { kind: "textColor" | "backgroundColor";
   );
 }
 
-export function DocToolbar({ editor, editable, onExport }: { editor: Handle["editor"]; editable: boolean; onExport: (k: "pdf" | "md") => void }) {
+export function DocToolbar({ editor, editable }: { editor: Handle["editor"]; editable: boolean }) {
   const ed = editor as Ed;
   const [, bump] = useReducer((x: number) => x + 1, 0);
   const [url, setUrl] = useState("");
@@ -53,7 +53,7 @@ export function DocToolbar({ editor, editable, onExport }: { editor: Handle["edi
   const size = styles.fontSize ?? "1em";
   const setBlock = (key: string) => {
     const [type, level] = key.split(":");
-    blocks.forEach((b) => ed.updateBlock(b, { type, props: level ? { level: +level } : {} }));
+    blocks.forEach((b) => ed.updateBlock(b, { type, props: level ? { level: +level } : type === "task" ? { day: day() } : {} }));
     ed.focus();
   };
   const align = (textAlignment: string) => { blocks.forEach((b) => "textAlignment" in b.props && ed.updateBlock(b, { props: { textAlignment } })); ed.focus(); };
@@ -73,11 +73,12 @@ export function DocToolbar({ editor, editable, onExport }: { editor: Handle["edi
 
   return (
     <div className="sticky top-12 z-10 border-b bg-background/90 backdrop-blur">
-      <div className="flex h-11 items-center gap-0.5 overflow-x-auto px-3 md:px-4 [scrollbar-width:none] [&_button]:shrink-0 pointer-coarse:[&_button]:min-w-9">
+      <div className="flex h-11 items-center gap-0.5 overflow-x-auto px-3 md:px-4 sm:h-auto sm:min-h-11 sm:flex-wrap sm:gap-y-1 sm:overflow-visible sm:py-1.5 [scrollbar-width:none] [&_button]:shrink-0 pointer-coarse:[&_button]:min-w-9">
         {editable && <>
           <IconBtn label="Undo" {...keep} onClick={() => ed.undo()}><Undo2 size={16} /></IconBtn>
           <IconBtn label="Redo" {...keep} onClick={() => ed.redo()}><Redo2 size={16} /></IconBtn>
           <Separator orientation="vertical" className="mx-1.5 h-5" />
+          <Button variant="outline" size="sm" {...keep} onClick={() => setBlock(blockKey === "task" ? "paragraph" : "task")} className={cn("h-8 rounded-full border-brand/50 text-brand hover:bg-brand/10 hover:text-brand", blockKey === "task" && "bg-brand/15")}><SquareCheckBig size={16} />Task</Button>
           <Select value={blockKey} onValueChange={setBlock}>
             <SelectTrigger className="h-8 w-[136px] border-0 bg-transparent px-2 text-sm shadow-none hover:bg-accent"><SelectValue /></SelectTrigger>
             <SelectContent onCloseAutoFocus={(e) => e.preventDefault()}>{BLOCKS.map(([v, l]) => <SelectItem key={v} value={v}>{l}</SelectItem>)}</SelectContent>
@@ -125,15 +126,6 @@ export function DocToolbar({ editor, editable, onExport }: { editor: Handle["edi
           {L("numberedListItem", "Numbered list", <ListOrdered size={16} />)}
           {L("checkListItem", "Checklist", <CheckSquare size={16} />)}
         </>}
-        <div className="ml-auto hidden pl-2 sm:block">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild><Button variant="outline" size="sm"><Download size={16} /><span className="hidden xl:inline">Download</span></Button></DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-44">
-              <DropdownMenuItem onClick={() => onExport("pdf")}>PDF document</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => onExport("md")}>Markdown</DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
       </div>
     </div>
   );

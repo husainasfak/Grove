@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "concurrently -k -n db,web -c gray,magenta \"pnpm:db\" \"tsx server/index.ts\"",
+    "dev": "tsx server/index.ts",
     "build": "next build",
     "start": "tsx server/index.ts --prod",
     "db": "tsx scripts/db.ts",

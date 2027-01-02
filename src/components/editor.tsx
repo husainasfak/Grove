@@ -1,18 +1,21 @@
 "use client";
 import "@blocknote/core/fonts/inter.css";
-import { BlockNoteSchema, defaultInlineContentSpecs, defaultStyleSpecs } from "@blocknote/core";
+import { BlockNoteSchema, defaultBlockSpecs, defaultInlineContentSpecs, defaultStyleSpecs, filterSuggestionItems, insertOrUpdateBlockForSlashMenu } from "@blocknote/core";
 import { CommentsExtension, DefaultThreadStoreAuth } from "@blocknote/core/comments";
 import { withCollaboration, YjsThreadStore } from "@blocknote/core/yjs";
-import { createReactInlineContentSpec, createReactStyleSpec, SuggestionMenuController, useCreateBlockNote } from "@blocknote/react";
+import { createReactInlineContentSpec, createReactStyleSpec, getDefaultReactSlashMenuItems, SideMenuController, SuggestionMenuController, useCreateBlockNote } from "@blocknote/react";
 import { FloatingComposerController, FloatingThreadController } from "@blocknote/react/comments";
 import { BlockNoteView } from "@blocknote/shadcn";
 import "@blocknote/shadcn/style.css";
 import { HocuspocusProvider } from "@hocuspocus/provider";
-import { FileText } from "lucide-react";
+import { FileText, SquareCheckBig } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import * as Y from "yjs";
 import { Skeleton } from "@/components/ui/skeleton";
+import { collabUrl, FRAGMENT } from "@/lib/move-block";
+import { BlockSideMenu, NoteContext } from "./blocks/block-menu";
+import { day, Task } from "./blocks/task";
 import { useWs } from "./shell";
 import { useTheme } from "next-themes";
 import { call, colorOf } from "./ui";
@@ -44,7 +47,7 @@ const Mention = createReactInlineContentSpec(
 const FontSize = createReactStyleSpec({ type: "fontSize", propSchema: "string" }, { render: ({ value, contentRef }) => <span ref={contentRef} style={{ fontSize: value, lineHeight: 1.3 }} /> });
 /** Marker-pen highlight; value is a color name from HIGHLIGHTS, styled in globals.css (readable in light and dark). */
 const Highlight = createReactStyleSpec({ type: "highlight", propSchema: "string" }, { render: ({ value, contentRef }) => <mark ref={contentRef} className="hl" data-hl={value} /> });
-export const schema = BlockNoteSchema.create({ inlineContentSpecs: { ...defaultInlineContentSpecs, wikilink: WikiLink, mention: Mention }, styleSpecs: { ...defaultStyleSpecs, fontSize: FontSize, highlight: Highlight } });
+export const schema = BlockNoteSchema.create({ blockSpecs: { ...defaultBlockSpecs, task: Task() }, inlineContentSpecs: { ...defaultInlineContentSpecs, wikilink: WikiLink, mention: Mention }, styleSpecs: { ...defaultStyleSpecs, fontSize: FontSize, highlight: Highlight } });
 
 export type Handle = { editor: ReturnType<typeof useCreateBlockNote>; provider: HocuspocusProvider };
 
@@ -55,7 +58,7 @@ export default function Editor({ docId, user, readOnly, onReady, publicToken }: 
   const [synced, setSynced] = useState(false);
   useEffect(() => {
     const ydoc = new Y.Doc();
-    const provider = new HocuspocusProvider({ url: process.env.NEXT_PUBLIC_COLLAB_URL || `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/collab`, name: docId, document: ydoc, token: publicToken ? `public:${publicToken}` : "cookie" });
+    const provider = new HocuspocusProvider({ url: collabUrl(), name: docId, document: ydoc, token: publicToken ? `public:${publicToken}` : "cookie" });
     setCtx({ ydoc, provider });
     provider.on("synced", () => setSynced(true));
     const t = setTimeout(() => setSynced(true), 8000); // don't hide the editor forever if the server is unreachable
@@ -121,7 +124,7 @@ function Inner({ ydoc, provider, docId, user, readOnly, onReady, isPublic }: Omi
   const { resolvedTheme } = useTheme();
   const editor = useCreateBlockNote(withCollaboration({
     schema,
-    collaboration: { showCursorLabels: "always", provider: { awareness: provider.awareness ?? undefined }, fragment: ydoc.getXmlFragment("document-store"), user: { name: user.name, color: colorOf(user.id), id: user.id, email: user.email, image: user.image ?? "" } },
+    collaboration: { showCursorLabels: "always", provider: { awareness: provider.awareness ?? undefined }, fragment: ydoc.getXmlFragment(FRAGMENT), user: { name: user.name, color: colorOf(user.id), id: user.id, email: user.email, image: user.image ?? "" } },
     uploadFile: async (file: File) => {
       const fd = new FormData();
       fd.append("file", file);
@@ -141,8 +144,19 @@ function Inner({ ydoc, provider, docId, user, readOnly, onReady, isPublic }: Omi
   }), [provider]);
   useEffect(() => { onReady({ editor, provider }); }, [editor, provider]); // eslint-disable-line
 
+  /** BlockNote's own "/" items, with "Task" placed right after "Check List". */
+  const slashItems = async (q: string) => {
+    const items = getDefaultReactSlashMenuItems(editor);
+    const at = items.findIndex((i) => i.title === "Check List");
+    items.splice(at + 1, 0, { title: "Task", subtext: "A task for a day", aliases: ["task", "todo", "day"], group: items[at]?.group ?? "Basic blocks", icon: <SquareCheckBig size={18} />, onItemClick: () => { insertOrUpdateBlockForSlashMenu(editor, { type: "task", props: { day: day() } }); } });
+    return filterSuggestionItems(items, q);
+  };
+
   return (
-    <BlockNoteView editor={editor} className={isPublic ? "public-doc" : undefined} theme={resolvedTheme === "light" ? "light" : "dark"} editable={!readOnly} formattingToolbar={false}>
+    <NoteContext.Provider value={{ docId, fragment: ydoc.getXmlFragment(FRAGMENT), url: collabUrl() }}>
+    <BlockNoteView editor={editor} slashMenu={false} sideMenu={false} className={isPublic ? "public-doc" : undefined} theme={resolvedTheme === "light" ? "light" : "dark"} editable={!readOnly} formattingToolbar={false}>
+      {!readOnly && <SideMenuController sideMenu={BlockSideMenu} />}
+      {!readOnly && <SuggestionMenuController triggerCharacter="/" getItems={slashItems} />}
       {!isPublic && <><FloatingComposerController /><FloatingThreadController /></>}
       {!readOnly && (
         <SuggestionMenuController
@@ -186,5 +200,6 @@ function Inner({ ydoc, provider, docId, user, readOnly, onReady, isPublic }: Omi
         }}
       />
     </BlockNoteView>
+    </NoteContext.Provider>
   );
 }

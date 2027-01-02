@@ -126,7 +126,7 @@ function AppSidebar() {
         <SidebarMenu className="gap-0.5">
           <SidebarMenuItem><SidebarMenuButton asChild isActive={path === "/app"} className="h-8 text-muted-foreground data-[active=true]:bg-transparent data-[active=true]:text-foreground"><Link href="/app"><span className="flex-1">Home</span>{ws.inbox.length > 0 && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-brand px-1 text-xs font-medium text-background">{ws.inbox.length}</span>}</Link></SidebarMenuButton></SidebarMenuItem>
           <SidebarMenuItem><SidebarMenuButton onClick={() => { setOpenMobile(false); ws.palette(); }} className="h-8 text-muted-foreground"><span className="flex-1">Search</span><Kbd className="[@media(hover:none)]:hidden">Ctrl K</Kbd></SidebarMenuButton></SidebarMenuItem>
-          <SidebarMenuItem><SidebarMenuButton asChild isActive={path === "/app/graph"} className="h-8 text-muted-foreground data-[active=true]:bg-transparent data-[active=true]:text-foreground"><Link href="/app/graph">Graph</Link></SidebarMenuButton></SidebarMenuItem>
+          <SidebarMenuItem><SidebarMenuButton asChild isActive={path === "/app/graph"} className="h-8 text-muted-foreground data-[active=true]:bg-transparent data-[active=true]:text-foreground"><Link href="/app/graph">Lens</Link></SidebarMenuButton></SidebarMenuItem>
           <SidebarMenuItem><SidebarMenuButton asChild isActive={path === "/app/trash"} className="h-8 text-muted-foreground data-[active=true]:bg-transparent data-[active=true]:text-foreground"><Link href="/app/trash">Trash</Link></SidebarMenuButton></SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
